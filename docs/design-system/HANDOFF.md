@@ -39,6 +39,20 @@ O autor achou o resultado das regras antigas grande demais e sem respiro. Acessi
 - Os números novos são ponto de partida escolhido nesta sessão, **sem conferência em tela**. Validar com captura nas três resoluções antes de tratar como definitivos.
 - Trabalho que isso gera e ainda não foi feito: desenhar as categorias na carta reduzida (`cardFaceCanvas`), rever as telas já feitas com as regras novas (as medições do passo 0, abaixo, foram feitas contra os pisos antigos) e perguntar ao autor se o custo de sacrifício continua na carta reduzida.
 
+## Próximas rodadas (combinado com o autor em 28/11, depois do merge da 1ª rodada na main, PR #2)
+
+A 1ª rodada de UI (lobby inteiro no design system novo, abertura da rua, travessia lobby → duelo, tela final) está na `main`. O jogo em arquivo único agora se chama `BusinessCardBattleCorp.html` (renomeado pelo autor na main; o `build.mjs` já gera com esse nome) e é aberto pelo link do raw.githack que acompanha a main: `https://raw.githack.com/brnldy/business-card-battle-corp/main/BusinessCardBattleCorp.html`.
+
+**Rodada 2, começo do jogo (a próxima):**
+1. Telas das opções do menu inicial no desenho novo: Como jogar, Arquivo de cartas e Configurações (ainda no desenho escuro antigo), e a janela "Mudar o nome" do Perfil. O autor recusou mexer no cartão de ponto do menu ("só adicionou texto"): o menu fica como está.
+2. Onboarding e tutorial: o Formulário 01-A (registro da empresa, com assinatura com o mouse) e um tutorial da primeira partida (hoje só abre o manual "Como jogar").
+
+**Rodada 3, acabamento do duelo:** ficha da carta no hover do duelo igual à das telas novas; categorias na carta reduzida (`cardFaceCanvas`); textos abaixo de 12 px fora das janelas (crachá do perfil, "Sair", etiquetas da sala 3D).
+
+**Antes de lançar:** tirar ou esconder os atalhos de teste (`?verba`, `?sobras`, em `main.js`); apagar o CSS antigo sem uso (`lobby.css`, regras `lb-*` do Arquivo antigo); o autor achou a trituradora "meio travada": medir numa máquina com placa de vídeo.
+
+**Em aberto:** o cabeçalho B (placa com moedas, `?lobby&head=b`) segue no código, desligado; apagar se o autor descartar. Sujeira nas texturas foi testada e recusada ("forte demais"): não repetir sem pedido.
+
 ## Estado das telas
 
 | Tela | Estado |
