@@ -1,6 +1,6 @@
 # Business Card Battle Corp.
 
-Card game de escritório num fim de mundo corporativo: empresas duelam com cartas de funcionários para não falir diante dos investidores. Roda no navegador, contra a IA, no estilo `BusinessCardBattleCorp_BUCKSHOT.html`: porão de escritório escuro e sujo, luminária industrial balançando, TV de tubo antiga na cabeça do rival.
+Card game de escritório num fim de mundo corporativo: empresas duelam com cartas de funcionários para não falir diante dos investidores. Roda no navegador, contra a IA, no estilo `BusinessCardBattleCorp.html`: porão de escritório escuro e sujo, luminária industrial balançando, TV de tubo antiga na cabeça do rival.
 
 ## Como jogar
 

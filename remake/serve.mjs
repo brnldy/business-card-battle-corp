@@ -24,7 +24,7 @@ http.createServer((req, res) => {
   }
   if (p === '/') { res.writeHead(302, { Location: '/dist/' }); return res.end(); }
   if (p.endsWith('/')) p += 'index.html';
-  const fin = { '/final-buckshot': 'BusinessCardBattleCorp_BUCKSHOT.html' }[p];
+  const fin = { '/final-buckshot': 'BusinessCardBattleCorp.html' }[p];
   const file = fin ? path.join(root, '..', fin) : path.join(root, p);
   if ((!fin && !file.startsWith(root)) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('404'); }
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
