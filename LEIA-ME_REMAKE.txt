@@ -2,7 +2,7 @@ BUSINESS CARD BATTLE CORP. — remake visual (WebGL)
 
 COMO ABRIR
 Dê dois cliques no arquivo (Chrome ou Edge recomendados):
-  BusinessCardBattleCorp_BUCKSHOT.html ... porão de escritório: escuro, sujo, luminária balançando, TV de tubo antiga
+  BusinessCardBattleCorp.html ... porão de escritório: escuro, sujo, luminária balançando, TV de tubo antiga
 Espere "Abrindo o caixa… 100%" e clique uma vez na tela para liberar o som.
 Não precisa instalar nada nem de internet. Nome da empresa, volume e opções ficam salvos no navegador.
 
@@ -24,7 +24,6 @@ COMO JOGAR (resumo)
   velocidade das animações, tremor/clarões e dicas para iniciantes.
 
 ARQUIVOS
-- BusinessCardBattleCorp.html ............ protótipo original (intocado).
 - BusinessCardBattleCorp_REMAKE.html ..... versão intermediária antiga do remake (pode apagar).
 - remake/ ................................ código-fonte (three.js + esbuild).
     npm install                 instala dependências

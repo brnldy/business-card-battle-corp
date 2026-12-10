@@ -1,6 +1,6 @@
 // Build: empacota src/ com esbuild.
 //   node build.mjs --dev   → dist/index.html + dist/bundle.js (assets por URL; rode `node serve.mjs` e abra /dist/)
-//   node build.mjs         → ../BusinessCardBattleCorp_BUCKSHOT.html
+//   node build.mjs         → ../BusinessCardBattleCorp.html
 //                            (arquivos únicos: abrem com dois cliques, offline)
 import { build } from 'esbuild';
 import fs from 'node:fs';
@@ -83,7 +83,7 @@ ${rd('src/ds/catalog.css')}</style></head><body>${rd('src/ds/catalog.html')}</bo
   const inline = `<script>${js.replace(/<\/script/g, '<\\/script')}</script>`;
   const map = { ...shared };
   for (const m of MODELS) map[`models/${m}.glb`] = dataUri(path.join(root, 'assets/models', `${m}.glb`));
-  const out = path.join(root, '..', 'BusinessCardBattleCorp_BUCKSHOT.html');
+  const out = path.join(root, '..', 'BusinessCardBattleCorp.html');
   fs.writeFileSync(out, html(`<script>window.__ASSETS__=${JSON.stringify(map)}</script>`, inline));
   console.log('ok →', path.basename(out), (fs.statSync(out).size / 1048576).toFixed(1) + 'MB');
 }

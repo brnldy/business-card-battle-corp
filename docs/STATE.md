@@ -142,4 +142,4 @@ Decisão do autor: "3D de verdade" e tudo de uma vez. Referências: Buckshot Rou
 ## Como rodar
 - Pelo Claude: servidor `remake-dev` em `.claude/launch.json` → http://localhost:5178/dist/ (rodar `npm run build` antes de mandar a alguém)
 - No terminal: `export PATH="$HOME/.local/node/bin:$PATH"` e depois `npm test` / `npm run typecheck` / `npm run dev`
-- Versão para mandar a alguém testar: `npm run build` → `BusinessCardBattleCorp_BUCKSHOT.html` na raiz (um HTML só, com tudo dentro; abre com dois cliques, sem instalar nada e sem internet)
+- Versão para mandar a alguém testar: `npm run build` → `BusinessCardBattleCorp.html` na raiz (um HTML só, com tudo dentro; abre com dois cliques, sem instalar nada e sem internet)
