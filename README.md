@@ -1,10 +1,10 @@
 # Business Card Battle Corp.
 
-Card game de escritório num fim de mundo corporativo: empresas duelam com cartas de funcionários para não falir diante dos investidores. Roda no navegador, contra a IA, no estilo `BusinessCardBattleCorp_BUCKSHOT.html`: porão de escritório escuro e sujo, luminária industrial balançando, TV de tubo antiga na cabeça do rival.
+Card game de escritório num fim de mundo corporativo: empresas duelam com cartas de funcionários para não falir diante dos investidores. Roda no navegador, contra a IA, num arquivo só (`BusinessCardBattleCorp.html`): porão de escritório escuro e sujo, luminária industrial balançando, TV de tubo antiga na cabeça do rival.
 
 ## Como jogar
 
-Baixe o arquivo `.html` e abra com dois cliques (Chrome ou Edge). Não precisa instalar nada nem de internet.
+Baixe o arquivo `BusinessCardBattleCorp.html` e abra com dois cliques (Chrome ou Edge). Não precisa instalar nada nem de internet.
 
 - Objetivo: zerar o CAIXA do rival antes que ele zere o seu.
 - Cartas de contorno verde podem ser jogadas: clique ou arraste para a mesa.
