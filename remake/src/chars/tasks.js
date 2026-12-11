@@ -239,14 +239,19 @@ function clearSweep(P, s, A, B, J0, J1, T0, T1, { lift = 0.04, up = false, tw = 
 }
 
 /**
- * Onde a mão solta a carta jogada (espaço de root): a carta deitada, no ângulo da casa, à frente do corpo, um terço
- * do caminho entre a frente do ombro direito e a casa, no máximo 24 cm depois da borda e 9 cm acima do tampo. A
- * carta faz o resto sozinha; assim a mão não precisa esticar até as casas longe nem cruzar o corpo inteiro.
+ * Onde a mão solta a carta jogada (espaço de root): a carta deitada, no ângulo da casa, 10 cm acima do tampo, à
+ * frente do ombro direito e com o braço quase estendido (o punho a ~85% do alcance): quem joga uma carta estica o
+ * braço para a frente, na direção da casa (no máximo 25° para o lado: o cotovelo fica do lado do corpo, não cruza
+ * o peito). A carta faz o resto sozinha; nunca passa da casa.
  */
 export function tossPose(perf, place) {
-  const J = perf.ch.J, tb = perf.ch.stance.table, sh = J.pos(J.bones.UpperArmR);
-  const p = V3(sh.x * 0.6, 0, tb.edge + 0.1).lerp(V3(place.p.x, 0, place.p.z), 0.35);
-  p.z = Math.min(p.z, tb.edge + 0.24); p.y = tb.top + 0.09;
+  const ch = perf.ch, J = ch.J, tb = ch.stance.table, S = J.pos(J.bones.UpperArmR), reach = ch.rig.arms.R.reach;
+  const y = tb.top + 0.1, dy = y - S.y;
+  const ang = clamp(Math.atan2(place.p.x - S.x, place.p.z - S.z), -25 * D, 25 * D);
+  // a carta fica ~10 cm além do punho (mão + meia carta)
+  const hor = Math.sqrt(Math.max(0.01, (0.85 * reach) ** 2 - dy * dy)) + 0.1;
+  const p = V3(S.x + Math.sin(ang) * hor, y, S.z + Math.cos(ang) * hor);
+  if (p.z > place.p.z - 0.02) p.z = Math.max(tb.edge + 0.08, place.p.z - 0.02);
   return { p, q: place.q.clone() };
 }
 

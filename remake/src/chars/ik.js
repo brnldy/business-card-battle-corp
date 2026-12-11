@@ -34,7 +34,7 @@ function segSeg(a, b, c, d, n = 6) {
 
 /** pesos do custo do braço (ver o comentário do topo) */
 export const ARM_COST = {
-  comfort: 1, limit: 40, ori: 6, clearBody: 300, clearTable: 300, continuity: 0.6, elbowUp: 0.4,
+  comfort: 1, limit: 40, ori: 6, clearBody: 300, clearTable: 300, continuity: 0.6, elbowUp: 0.4, elbowIn: 4,
   bodyMargin: 0.025, tableMargin: 0.012,
 };
 
@@ -100,6 +100,10 @@ export class ArmIK {
     cost += K.limit * (shOver * shOver + over * over) + K.ori * err * err * (ctx.oriWeight ?? 1);
     // cotovelo para cima custa (segurar o braço levantado cansa): altura do cotovelo acima do "pendurado"
     cost += K.elbowUp * Math.max(0, (E.y - (S.y - this.L1)) / this.L1) ** 2;
+    // cotovelo para dentro, à frente do peito, custa: o cotovelo fica do lado do corpo (mais de 5 cm para dentro do
+    // ombro já é o braço cruzando o peito, a pose de "braço quebrado")
+    const inward = -this.sgn * (E.x - S.x);
+    cost += (K.elbowIn ?? 0) * Math.max(0, (inward - 0.05) / 0.1) ** 2;
     const o = ctx.obst;
     let pen = 0;
     if (o?.torso) for (const cap of o.torso) {
