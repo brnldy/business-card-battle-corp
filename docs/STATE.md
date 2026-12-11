@@ -71,6 +71,26 @@ O rival do duelo agora é o personagem de `remake/src/chars/`, montado por **`re
   - punho: extensão máxima de 41–44° no pouso; pronação de 47–59°. Estão dentro da amplitude e acima da faixa funcional (~35° e 50°).
 - **Pendências:** `docs/PERSONAGENS.md` §9. A principal é o engasgo de 50–78 ms no planejamento. Também: a cabeça fica acima da borda da tela na câmera do jogador, e a troca de mão do leque conforme o lado da casa (sugestão do autor) ainda não foi feita.
 
+#### Teste: rival da Quaternius com animação pronta + IK automático (11/12/2026, sexta rodada)
+Teste pedido pelo autor ("era pra ser automático toda essa adaptação"), **fora do caminho padrão**: abre com `?duel&rival=quaternius`, **só no build de desenvolvimento** (o build de produção não embute os modelos `q_*`; sem eles o jogo volta ao rival novo). Código em **`remake/src/quat/`**, explicado em `docs/PERSONAGENS.md` §10.
+- **Assets (CC0, Quaternius):** corpos Superhero Male/Female (de roupa íntima, por escolha do autor para o teste), cabelos do pacote e as animações UAL1/UAL2 (esqueleto de 65 ossos com nomes do manequim da Unreal). Empacotados por `node remake/tools/pack-quaternius.mjs` em `remake/assets/models/q_*.glb` (~7 MB).
+- **Como funciona (o padrão da Unreal):** animação base sentada no corpo todo; **camada por braço** (Layered Blend per Bone) que toca o trecho de pegar do clipe `PickUp_Table` (espelhado para a mão direita, como a Mirror Data Table) num tempo controlado; **IK com curva de peso** que leva o ponto de pegada (medido no próprio clipe: entre polegar e indicador) ao alvo por uma trajetória de mínimo solavanco; **socket**: no instante em que a mão fecha, a carta guarda a pose em relação ao osso da mão e passa a segui-lo. Nada de pose de dedo escrita à mão.
+- **Correções desta rodada:**
+  - bug de aliasing em `qToR` (a rotação da mão saía nula): a carta e o leque só transladavam com a mão, sem girar junto. Corrigido; a carta agora acompanha a mão com erro 0;
+  - segundo eixo da mão (preferência com peso) e cotovelo que escolhe sozinho o giro em torno da linha ombro–punho pelo punho neutro (abaixo do ombro, fora do tampo, velocidade limitada): a pinça passa a ser por cima da borda da carta, com os dedos descendo por ela (antes a carta ficava embaixo da palma);
+  - mesa na altura ergonômica (assento + 28 cm; antes ficava 40 cm acima do assento, com o ombro a 18 cm do tampo);
+  - pinça de pousar com o polegar embaixo e os dedos por cima (palma para baixo); mostrar = estender a carta sobre a mesa, inclinada para o jogador.
+- **Medido no jogo** (relógio falso, câmera do jogador, leque de 10 → casas 0, 2 e 4; leque de 1 → casa 2):
+  - pegada: dedos·topo da carta = −0,72 (dedos descendo pela carta);
+  - erro do IK no transporte: < 2 cm, com 3 cm num quadro do alcance;
+  - ao soltar: a 0,3–1,0 cm da casa; normal 1° na casa 4 e 17–20° nas casas 0 e 2 (punho no limite de 35°); giro no plano da mesa de 38–64°, que o duelo assenta em ~0,3 s.
+- **Limitações:**
+  - não há clipe gratuito de pegar sentado: o `PickUp_Table` (em pé) só dá a forma e o tempo da mão;
+  - na casa do outro lado (4) o braço chega no limite do alcance;
+  - ao mostrar, a carta fica de cabeça para baixo do ponto de vista do jogador;
+  - a cabeça fica fora do quadro na câmera do jogador;
+  - a troca de mão conforme o lado da casa ainda não foi feita.
+
 ### Arquivo de decks refeito (27/11/2026)
 A tela "Decks e coleção" (`remake/src/lobbyui.js`, seção *arquivo*; estilos em `lobby.css`) virou três telas:
 - **Meus decks:** os até 6 decks lado a lado, como pastas, cada uma com 3 cartas de capa, contagem, criaturas/efeitos e se está pronto. O deck do duelo tem a aba ★. Ações por pasta: Editar, Usar no duelo, Duplicar, Apagar. A pasta vazia cria deck **em branco** ou **montado automático**.
