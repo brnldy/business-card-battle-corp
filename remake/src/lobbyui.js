@@ -765,8 +765,6 @@ export class LobbyUI {
 
 
   // ───────── sala de reunião e treino ─────────
-  deckLine(s) { const d = Meta.activeDeck(s), ok = Meta.activeDeckValid(s); return `<div class="lb-deckline ${ok ? '' : 'bad'}"><span class="memo">Deck escolhido</span><b>${esc(d.name)}</b><span>${ok ? `pronto, ${d.cards.length} cartas` : esc(Meta.deckErrors(s, d.cards)[0] ?? 'Deck inválido')}</span><button data-a="open" data-id="deck">Trocar no arquivo</button></div>`; }
-  /** maço do deck escolhido: três cartas de verdade em leque, presas por uma cinta de papel com nome e contagem */
   /** o deck que vai para a mesa (peça .ds-deckline): três cartas reduzidas em leque, nome, estado e "Trocar" */
   deckLine(s) {
     const d = Meta.activeDeck(s), ok = Meta.activeDeckValid(s), order = { legendary: 0, rare: 1, common: 2 };
