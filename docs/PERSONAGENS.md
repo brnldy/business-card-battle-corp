@@ -127,14 +127,17 @@ Em pé, com a mesa alta, o braço descia em diagonal até o tampo e o punho tinh
   - a altura de soltura deixa o ponto mais baixo da mão (vértices reais da pinça) 8 mm acima do tampo;
   - a carta cai o resto em queda livre (t = √(2h/g)) até tocar a borda;
   - depois ela deita girando sobre a borda.
-- **Sequência:**
+- **Sequência no jogo (jogar, sétima rodada):** a mão não leva a carta até a casa.
   1. alcance (sai da mesa, gira no ar, chega acima da carta com a mão abrindo);
   2. pinça;
-  3. puxa a carta ao longo do leque;
-  4. leva (a carta pivota na pinça);
-  5. pousa;
-  6. solta (abre só o necessário e sobe junto);
-  7. volta ao repouso olhando o oponente.
+  3. num gesto só, sem parar: puxa a carta ao longo do leque e segue em curva até a soltura à frente do corpo
+     (`tossPose`), chegando lá ainda em movimento; a carta pivota na pinça no caminho;
+  4. solta: a carta voa sozinha (`Performer.spawn`, em paralelo), cai até encostar no tampo e desliza até a casa
+     em 0,15–0,3 s;
+  5. acompanhamento: a mão segue 3,5 cm abrindo os dedos e para um instante;
+  6. volta ao repouso olhando o oponente.
+- **Sequência ao mostrar antes de pousar (estúdio):** alcance, pinça, puxa, mostra, leva (a carta pivota na pinça),
+  pousa, solta (abre só o necessário e sobe junto) e volta.
 - **Repouso da mão direita:**
   - palma para baixo, um palmo além da borda;
   - a altura sai da malha da mão relaxada naquela orientação (ponto mais baixo 2 mm acima do tampo), então ela pousa sem afundar nem flutuar.
@@ -225,7 +228,8 @@ As medições foram feitas no estúdio, com o personagem sentado, a carta do leq
     durante o quadro anterior ou repartir o cálculo entre quadros.
   - **Cabeça fora do quadro:** na câmera do jogador a cabeça do rival fica acima da borda da tela.
   - **Leque em repouso:** o punho esquerdo fica em 44° de extensão para manter o leque em pé (a faixa funcional
-    vai até ~35°).
+    vai até ~35°). Desde a sétima rodada o leque alterna entre alto e baixo (perto da borda); o punho no leque
+    baixo não foi medido.
   - **Troca de mão:** sugestão do autor, ainda não feita: jogar com a mão do lado da casa e passar o leque para a
     outra. Os dois lados já são simétricos no rig; falta a passagem do leque.
   - **Em pé, casa mais longe:**
