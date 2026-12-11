@@ -11,6 +11,19 @@ Baixe o arquivo `BusinessCardBattleCorp.html` e abra com dois cliques (Chrome ou
 - Passe o mouse em qualquer carta para ler o que ela faz.
 - Atalhos: `B` batalha · `Espaço` encerrar turno · `L` relatório · `Esc` cancelar.
 
+### Devtools (para testar)
+
+A lingueta **DEV** na borda esquerda da tela (ou a tecla `F2`) abre um painel de testes, em seções que abrem e fecham:
+
+- **Ir para:** menu, lobby, duelo ou treino, de qualquer tela.
+- **Partida:** vencer, perder ou empatar na hora; mudar o CAIXA de cada lado; comprar cartas; pôr qualquer carta na sua mão, na sua mesa ou na do rival; limpar a mesa do rival; liberar invocação e ataques; forçar a moeda (sempre cara ou sempre coroa).
+- **IA e velocidade:** a IA faz 1 jogada, o turno inteiro ou todas as jogadas por você (piloto automático); o rival joga normal, fraco ou só passa a vez; animações de 1× a 15×.
+- **Progresso (gaveta em uso):** PATRIMÔNIO, todas as cartas, todos os logos e versos, pular a campanha (até o chefe), cumprir ou zerar metas, conquistas, baixar e carregar o save, recomeçar a gaveta.
+- **Tela e som:** imagem nítida/retrô/pixelada, sem som, esconder a interface (para capturas), FPS.
+- **Estado:** turno, fase, CAIXA, mesa, mão e topo do deck do rival; copiar ou baixar a partida em JSON para anexar num relato de defeito.
+
+O painel mexe no jogo de verdade: o que muda no progresso fica gravado na gaveta. "Esconder a aba DEV" some com a lingueta até apertar `F2` de novo.
+
 Mais detalhes em [`LEIA-ME_REMAKE.txt`](LEIA-ME_REMAKE.txt). Regras completas em [`docs/GDD.md`](docs/GDD.md).
 
 ## O lobby
