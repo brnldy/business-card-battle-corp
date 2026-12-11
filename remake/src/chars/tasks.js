@@ -14,8 +14,13 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const seg = (s, a, b) => clamp((s - a) / (b - a), 0, 1);
 const fmtA = (a) => `sh ${[a.shoulder.flex, a.shoulder.abd, a.shoulder.rot].map((v) => Math.round(v / D)).join('/')} el ${Math.round(a.elbow.flex / D)} wr ${[a.wrist.pron, a.wrist.flex, a.wrist.dev].map((v) => Math.round(v / D)).join('/')}`;
 
-/** carta de baralho (m): 63 × 88; x = largura, y = altura (para cima no desenho), z = normal da face */
+/**
+ * Carta (m, espaço do modelo): x = largura, y = altura (para cima no desenho), z = normal da face. Padrão: carta de
+ * baralho, 63 × 88. O jogo usa outra carta (0,6 × 0,7 unidades do mundo com o rival na escala 7 ≈ 86 × 100 mm):
+ * setCardSize acerta antes do leque e das pegadas (tudo aqui lê CARD na hora do cálculo).
+ */
 export const CARD = { w: 0.063, h: 0.088 };
+export function setCardSize(w, h) { CARD.w = w; CARD.h = h; }
 const matFace = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.7 });
 const matBack = new THREE.MeshStandardMaterial({ color: 0x8c2f2f, roughness: 0.6 });
 const matEdge = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.8 });
