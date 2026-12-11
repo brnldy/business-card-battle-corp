@@ -140,6 +140,7 @@ export class QAgent {
   setLayer(s, { clip, t = 0, w = null, part = 'hand', loop = false, speed = 1 }) {
     const a = this.arms[s];
     const prevW = a.layer && a.layer.clip === clip ? a.layer.w : (a.layer ? a.layer.w : 0);
+    a.layer?.anim?.resolve?.();
     a.layer = { clip, t, w: w ?? prevW, wT: 1, part, loop, speed, anim: null, pose: a.layer?.pose ?? {} };
     return a.layer;
   }
@@ -161,16 +162,17 @@ export class QAgent {
    * até a próxima ordem. opts: speed, dur, lift, look (olhar o alvo), lookLead (s), eff/aimL (troca o efetor ou o eixo
    * antes de sair: a trajetória começa de onde o novo efetor está), rollL (o segundo eixo; null = solta o giro aos
    * poucos), roll (peso máximo do segundo eixo, 0–1: é preferência, não obrigação), elbow (0–1: o quanto o segundo
-   * eixo leva o cotovelo), onU(u) (progresso, para casar a camada). O alvo pode pedir aim (direção do eixo) e roll
-   * (do segundo).
+   * eixo leva o cotovelo), onU(u) (progresso, para casar a camada). roll e elbow, se omitidos, ficam como estavam.
+   * O alvo pode pedir aim (direção do eixo) e roll (do segundo).
    */
-  reach(s, target, { speed = 1, dur = null, lift = null, look = true, lookLead = 0.12, eff = null, aimL, rollL, roll = 1, elbow = 1, onU = null } = {}) {
+  reach(s, target, { speed = 1, dur = null, lift = null, look = true, lookLead = 0.12, eff = null, aimL, rollL, roll, elbow, onU = null } = {}) {
     const a = this.arms[s];
     if (eff) a.eff.copy(eff);
     // troca de eixo: a direção pedida passa a ser a que o novo eixo já tem (nada pula; o motor gira dali)
     if (aimL !== undefined) { a.aimL = aimL ? aimL.clone() : null; if (a.aimL) { this.aimNow(s, a.aim); a.aimSigned = true; } }
     if (rollL !== undefined) { a.rollOn = !!rollL; if (rollL) { a.rollL = rollL.clone(); this.rollNow(s, a.roll); } }
-    a.rollMax = roll; a.elbow = elbow;
+    if (roll !== undefined) a.rollMax = roll;
+    if (elbow !== undefined) a.elbow = elbow;
     const p0 = this.effNow(s), g1 = target(), dist = p0.distanceTo(g1.p);
     const sp = Math.max(0.05, speed);
     const T = (dur ?? clamp(0.28 + 0.8 * dist, 0.3, 0.9)) / sp;
@@ -188,8 +190,10 @@ export class QAgent {
    */
   async release(s, { speed = 1, onU = null, eff = V3(), aimL } = {}) {
     const a = this.arms[s];
-    await this.reach(s, () => ({ p: a.fkEff }), { speed, look: false, onU, eff, aimL, rollL: null });
-    if (a.motor) { a.motor = null; }
+    const go = this.reach(s, () => ({ p: a.fkEff }), { speed, look: false, onU, eff, aimL, rollL: null }), mine = a.motor;
+    await go;
+    if (a.motor !== mine) return; // outra ordem chegou no meio: ela manda agora
+    a.motor = null;
     a.wT = 0;
   }
   /** ponto de passagem por cima da borda da mesa, se o caminho reto passaria por baixo dela */
@@ -232,7 +236,7 @@ export class QAgent {
       L.t = m.from + (m.to - m.from) * u;
       if (u >= 1) { L.anim = null; m.resolve(); }
     } else if (L.loop) L.t = (L.t + dt * L.speed) % dur;
-    if (L.wT === 0 && L.w < 0.002) { a.layer = null; return; }
+    if (L.wT === 0 && L.w < 0.002) { L.anim?.resolve?.(); a.layer = null; return; }
     const pose = this.body.sample(L.clip, L.t, L.pose);
     const set = L.part === 'arm' ? [a.clav, a.upper, a.lower, a.hand, ...a.fingers] : [a.hand, ...a.fingers];
     for (const b of set) { const q = pose[b.name]; if (q) b.quaternion.slerp(q, L.w); }
@@ -253,7 +257,7 @@ export class QAgent {
         a.goal.copy(m.p0).multiplyScalar((1 - s) ** 2).addScaledVector(c, 2 * s * (1 - s)).addScaledVector(g.p, s * s);
       } else a.goal.lerpVectors(m.p0, g.p, s);
       if (!m.via) a.goal.y += m.lift * Math.sin(Math.PI * u);
-      m.onU?.(u);
+      if (!m.done) m.onU?.(u); // depois de chegar, o motor só segura o alvo: não mexe mais na camada
       // curva de alpha do IK: entra pela própria trajetória e chega a 1 na metade (o efetor alcança o alvo de fato)
       if (a.wT === 1) a.w = Math.max(a.w, minjerk(u / 0.5));
       // o eixo vai da direção em que estava até a pedida, chegando um pouco antes da mão
@@ -274,6 +278,7 @@ export class QAgent {
       if (g.roll) rollTo = V3().copy(g.roll).normalize();
       a.wT = 1;
     }
+    if (!m && !a.hold) a.goal.copy(a.fkEff); // soltou: o alvo acompanha a animação enquanto o peso do IK sai
     if (m || !a.hold) { a.holdSt ??= { x: V3() }; a.holdSt.x.copy(a.goal); a.holdSt.v?.set(0, 0, 0); }
     // eixo: peso entra e sai suave
     if (aimTo && a.aimL) { a.aim.copy(aimTo); a.aimSigned = signed; a.aimW += (1 - a.aimW) * (1 - Math.exp(-dt * 12)); }
@@ -331,7 +336,7 @@ export class QAgent {
   poleR(a) { return V3(0.45 * a.side, -1, -0.25); }
 
   solveArm(a) {
-    if (a.w < 0.002) return;
+    if (a.w < 0.002) { a.twist = 0; a.swivel = 0; return; }
     const anim = [a.clav, a.upper, a.lower, a.hand].map((b) => b.quaternion.clone());
     const G = this.toW(a.goal, V3());
     // ombro: a clavícula acompanha um pouco quando o alvo está longe

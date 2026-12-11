@@ -143,7 +143,7 @@ export function createRivalQ(scene, look, { place, table }) {
       const faceOut = endN.y >= 0 ? -1 : 1;
       // os dedos descem pela carta (a mão por cima da borda, a carta continua além dos dedos, não embaixo da palma)
       const edgeOf = () => { const k = cardR(), ax = axes(k.q); return { p: k.p.clone().addScaledVector(ax.y, ch / 2 - 0.012), aim: ax.z.clone().multiplyScalar(-faceOut), signed: true, roll: ax.y.clone().negate() }; };
-      await ag.reach('r', edgeOf, { speed: sp, eff: grab.point, aimL: grab.axis, rollL: R.fwdL, onU: (u) => { L.t = grab.tOpen * minjerk(u / 0.75); } });
+      await ag.reach('r', edgeOf, { speed: sp, eff: grab.point, aimL: grab.axis, rollL: R.fwdL, roll: 1, elbow: 1, onU: (u) => { L.t = grab.tOpen * minjerk(u / 0.75); } });
       // 2. fechar (o tempo do clipe) e prender a carta na mão
       await ag.playLayer('r', grab.tGrip, sp);
       { const hp = ag.handPose('r'), k = cardR(), qi = Q().copy(hp.q).invert(); c.sock = { q: Q().copy(qi).multiply(k.q), p: k.p.clone().sub(hp.p).applyQuaternion(qi) }; }
@@ -166,7 +166,7 @@ export function createRivalQ(scene, look, { place, table }) {
         await ag.reach('r', () => ({ p: showP, aim: showN(), signed: true, roll: V3(0, 0, -1) }), { speed: sp, look: false, eff: cardEff, aimL: cardN, rollL: cardY, roll: 0.5, elbow: 0 });
         res.shown();
         while (!c.let) await new Promise((r) => setTimeout(r, 30));
-      } else while (!c.let) await new Promise((r) => setTimeout(r, 30));
+      } else { res.showing(); res.shown(); while (!c.let) await new Promise((r) => setTimeout(r, 30)); }
       // 5. abrir a mão (o mesmo trecho do clipe, de trás para a frente): a carta fica; o duelo assenta ela na casa
       c.active = false; res.released(); res.landed();
       ag.lookAt(null);

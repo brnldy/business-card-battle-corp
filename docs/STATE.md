@@ -80,10 +80,17 @@ Teste pedido pelo autor ("era pra ser automático toda essa adaptação"), **for
   - segundo eixo da mão (preferência com peso) e cotovelo que escolhe sozinho o giro em torno da linha ombro–punho pelo punho neutro (abaixo do ombro, fora do tampo, velocidade limitada): a pinça passa a ser por cima da borda da carta, com os dedos descendo por ela (antes a carta ficava embaixo da palma);
   - mesa na altura ergonômica (assento + 28 cm; antes ficava 40 cm acima do assento, com o ombro a 18 cm do tampo);
   - pinça de pousar com o polegar embaixo e os dedos por cima (palma para baixo); mostrar = estender a carta sobre a mesa, inclinada para o jogador.
+- **Correções da revisão independente** (depois do primeiro vídeo):
+  - a mão reabria logo depois de fechar na carta e a levava aberta até a casa: o retorno de progresso do motor da pegada continuava rodando depois do fim e devolvia o clipe ao tempo da mão aberta. Agora só roda enquanto o motor anda; a mão fica fechada (tempo do clipe parado no ponto de pegada) até soltar;
+  - `reach()` não sobrescreve mais o peso do segundo eixo nem o do cotovelo quando a chamada não os passa (o `release()` trocava o cotovelo de 0 para 1 no começo da volta);
+  - `release()` só limpa o próprio motor; a camada antiga resolve a promessa pendente ao ser trocada ou largada;
+  - mostrar sem casa e sem tempo de exibição resolve "showing"/"shown";
+  - sem motor nem trava, o alvo do IK acompanha a mão animada; com o braço sem peso, giro e cotovelo voltam a zero.
 - **Medido no jogo** (relógio falso, câmera do jogador, leque de 10 → casas 0, 2 e 4; leque de 1 → casa 2):
   - pegada: dedos·topo da carta = −0,72 (dedos descendo pela carta);
   - erro do IK no transporte: < 2 cm, com 3 cm num quadro do alcance;
-  - ao soltar: a 0,3–1,0 cm da casa; normal 1° na casa 4 e 17–20° nas casas 0 e 2 (punho no limite de 35°); giro no plano da mesa de 38–64°, que o duelo assenta em ~0,3 s.
+  - ao soltar: a 0,3–1,0 cm da casa; normal 1° na casa 4 e 17–20° nas casas 0 e 2 (punho no limite de 35°); giro no plano da mesa de 38–64°, que o duelo assenta em ~0,3 s;
+  - remedido depois das correções da revisão: os mesmos números.
 - **Limitações:**
   - não há clipe gratuito de pegar sentado: o `PickUp_Table` (em pé) só dá a forma e o tempo da mão;
   - na casa do outro lado (4) o braço chega no limite do alcance;
