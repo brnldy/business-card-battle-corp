@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { model, clips } from './assets.js';
+import { slimHands } from './characters.js';
 import { fbm, mkCanvas, paint, tex, hash, SERIF, LOGO } from './textures.js';
 import { timeUniform } from './gfx.js';
 
@@ -348,7 +349,7 @@ export function buildStreet() {
     const s = unit * (0.92 + hash(variant, 1, 13) * 0.16); p.obj.scale.set(s * (0.94 + hash(variant, 2, 13) * 0.14), s, s);
   };
   for (let i = 0; i < N; i++) {
-    const obj = model('business_man');
+    const obj = slimHands(model('business_man'));
     const mats = [];
     obj.traverse((c) => { if (c.isMesh) { c.castShadow = false; c.frustumCulled = false; mats.push(c.material); c.material.roughness = 0.85; c.material.metalness = 0; } });
     scene.add(obj);

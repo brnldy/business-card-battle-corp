@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em 26/11/2026. Lido no começo de cada sessão de trabalho.
+> Atualizado em 11/12/2026. Lido no começo de cada sessão de trabalho.
 
 ## Repositório unificado (23/11/2026) — github.com/brnldy/business-card-battle-corp
 O projeto passou a viver neste repositório, juntando as duas frentes:
@@ -11,6 +11,15 @@ O projeto passou a viver neste repositório, juntando as duas frentes:
 - **Áudio:** as trilhas do autor são o padrão. Os efeitos gravados pelo autor tocam onde existe arquivo e os gerados por código preenchem o resto, sempre (a opção "Efeitos: gravados / gerados" saiu das configurações em 24/11). A opção "Trilha: original / gerada" também saiu, junto com a trilha gerada por código: a música é sempre a do autor.
 - A versão Phaser e a 3D feita aqui (descritas abaixo) ficaram guardadas num ramo local, `historico-yugioro`, que não sobe para o GitHub. A estética oficial é a do remake.
 - Regra de trabalho: tudo que fizermos sobe neste repositório.
+
+### Personagens consertados e prontos para animar (11/12/2026)
+Os rivais da mesa saíram de `scene.js` para **`remake/src/characters.js`** (corpo, rig, cabeças, roupas). Mesmos modelos da Quaternius (CC0), consertados:
+- **Braços tortos, a causa:** o IK antigo partia da pose dos nós do arquivo (que é assimétrica, um quadro de animação), girava os ossos pelo caminho mais curto (torcendo o braço fora do plano do cotovelo) e usava um vetor de "pole" quase paralelo ao braço, então o cotovelo subia acima do ombro.
+- **Rig novo (`Rig`):** os eixos de cada osso vêm da pose de bind (T-pose) gravada no arquivo; IK de dois ossos que dobra só no plano do cotovelo; mão orientada (dedos e palma); dedos e polegar que fecham; tudo com peso sobre as **24 animações do próprio arquivo** (Idle, Wave, Death, HitRecieve, Interact, Punch, Run…), tocadas por `rig.play(nome)`. Base para cutscenes antes e depois dos duelos.
+- **Apoio na mesa medido na malha** (`rig.lowest()` + `plant()`): a altura das mãos é calculada pelos vértices já deformados, então mãos e mangas encostam no tampo sem atravessá-lo; na derrota, o quanto o tronco desaba é limitado pela borda da mesa. Mudou a pose? chamar `R.opp.plant()`.
+- Correção no rig: o `AnimationMixer` do three só escreve num osso quando o valor muda; cada quadro agora parte da pose-base do quadro anterior (antes os canais parados da animação se perdiam).
+- **Revamp visual:** mãos 14% menores (também na fila da rua e no estagiário do lobby); a Formal Woman ganhou mangas de terno e punho de camisa; barba, bigode, óculos e coque viraram cascas moldadas ao rosto (raio contra a malha da cabeça), em vez de caixas soltas; crachá preso ao osso do peito e TV ao da cabeça (acompanham o corpo); **derrota**: o rival desaba sobre a mesa, a cabeça tomba e as mãos escorregam para a frente.
+- **Laboratório:** `http://localhost:5178/dist/personagens.html` (só no build de desenvolvimento): troca de look, câmeras (jogador, frente, rosto, lado, ¾, cima, costas), peso da pose e inclinação, gestos, aceno de cabeça, derrota, tocar qualquer animação do arquivo soltando a mesa e voltar. Gancho: `window.__LAB__`.
 
 ### Arquivo de decks refeito (27/11/2026)
 A tela "Decks e coleção" (`remake/src/lobbyui.js`, seção *arquivo*; estilos em `lobby.css`) virou três telas:
@@ -28,7 +37,7 @@ A tela "Decks e coleção" (`remake/src/lobbyui.js`, seção *arquivo*; estilos 
 - **Ar Condicionado no Talo** (`remake/src/frost.js`): a tela esfria e congela mais a cada turno do dono (4 níveis) e descongela ao contrário quando a carta sai. Usa as imagens de gelo do autor (`assets-originais/ui/1..4.png` → `remake/assets/img/FROZEN_1..4.jpg`) em modo *screen*, dentro do filtro de imagem.
 - **Campanha de 30 batalhas** (`src/meta/campaign.ts`, `data/campaign.json`, 6 testes em `tests/campaign.test.ts`): 29 empresas fictícias sorteadas por Novo jogo + **O CONSELHO** como chefe na 30ª. 1–10: deck das suas cartas e IA que erra 22%; 11–20: decks do mercado; 21–29: decks temáticos e IA afiada (`SHARP_WEIGHTS` em `src/ai/ai.ts`); 30: deck mais forte achado pelo simulador e trilha do duelo mais lenta e grave. Derrota = tenta de novo. Recompensa ×1 / ×1,5 / ×2 / ×4. Calibragem em `docs/CAMPAIGN.md`.
 - **Cutscene final: MARCAÇÃO.** `ui.ending()` mostra "[CUTSCENE FINAL · EM PRODUÇÃO]" quando a campanha termina; o autor vai mandar a ideia. Depois, a sala de reunião vira "reuniões livres".
-- **Rivais da mesa** (`remake/src/scene.js → RIVAL_LOOKS`): sorteados a cada partida entre o cabeça de monitor e 7 pessoas de terno com o crachá da empresa: careca de barba preta (pele marrom), loiro sem barba (pele branca), cabelo preto de óculos (pele marrom clara), chanel ruivo (pele branca), cabelo preso preto (pele marrom), cabelo longo preto (pele marrom clara) e idoso de pele amarela, cabelo e bigode brancos. Mulheres usam o modelo Formal Woman (Quaternius, CC0, baixado de poly.pizza), mesmo esqueleto do Business Man. Careca = malha do cabelo escondida; chanel e preso = cabelo longo "cortado" na malha; barba, bigode, óculos e coque são peças low poly presas ao osso da cabeça.
+- **Rivais da mesa** (hoje em `remake/src/characters.js → RIVAL_LOOKS`; ver 11/12/2026): sorteados a cada partida entre o cabeça de monitor e 7 pessoas de terno com o crachá da empresa: careca de barba preta (pele marrom), loiro sem barba (pele branca), cabelo preto de óculos (pele marrom clara), chanel ruivo (pele branca), cabelo preso preto (pele marrom), cabelo longo preto (pele marrom clara) e idoso de pele amarela, cabelo e bigode brancos. Mulheres usam o modelo Formal Woman (Quaternius, CC0, baixado de poly.pizza), mesmo esqueleto do Business Man. Careca = malha do cabelo escondida; chanel e preso = cabelo longo "cortado" na malha; barba, bigode, óculos e coque são peças low poly presas ao osso da cabeça.
 - Ganchos de teste novos: `window.__STEP__(ms)` avança as animações sem a tela, `window.__CAMOVR__` fixa a câmera, `window.__R__.previewLook({...})` monta um rival avulso.
 
 ### Sons de interface (24/11/2026)

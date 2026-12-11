@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { model, clips } from './assets.js';
+import { slimHands } from './characters.js';
 import { fbm, hash, mkCanvas, paint, tex, woodTexture, metalTexture, paperTexture, posterTexture, portraitTexture, clockTexture, cardBackTexture, SERIF, UI } from './textures.js';
 import * as GR from './grime.js';
 import { dustMotes } from './gfx.js';
@@ -495,7 +496,7 @@ export function buildLobby() {
     const st = fit(model('vintage_stapler'), { w: 0.2 }); at(st, 0.42, deskTop, 0.05); st.rotation.y = 0.5; g.add(st);
     const pile = at(box(0.2, 0.05, 0.28, [M(0xe9ece4), M(0xe9ece4), M(0x9a9a9a, { map: cardBackTexture() }), M(0xe9ece4), M(0xe9ece4), M(0xe9ece4)]), -0.35, deskTop + 0.025, 0.08); pile.rotation.y = -0.2; g.add(pile);
     // o estagiário: terno, caixa de papelão na cabeça
-    const man = model('business_man'); man.scale.setScalar(0.9); at(man, 0.05, 0, -0.62);
+    const man = slimHands(model('business_man')); man.scale.setScalar(0.9); at(man, 0.05, 0, -0.62);
     const pal = mkCanvas(32, 4); ['#3b3f3a', '#c9c4ae', '#7a1410', '#b7a98c', '#1c1a18', '#1c1a18', '#382d28', '#2a1f1a'].forEach((col, k) => { pal.g.fillStyle = col; pal.g.fillRect(k * 4, 0, 4, 4); });
     const palTex = new THREE.CanvasTexture(pal.c); palTex.colorSpace = THREE.SRGBColorSpace; palTex.magFilter = palTex.minFilter = THREE.NearestFilter; palTex.flipY = false;
     let headBone = null;

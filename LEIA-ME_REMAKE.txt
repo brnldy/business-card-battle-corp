@@ -35,6 +35,7 @@ ARQUIVOS
     node build.mjs              gera o HTML
     node build.mjs --dev        build de desenvolvimento em remake/dist (rodar com: node serve.mjs, abrir /dist/)
     http://localhost:5178/dist/lab.html   laboratório do design system do HUD (cada componente e suas variantes)
+    http://localhost:5178/dist/personagens.html   laboratório dos personagens (looks, pose, gestos, derrota, animações)
     node tools/fetch-models.mjs e node tools/pack-models.mjs   baixam e convertem os modelos 3D de terceiros
 
 CRÉDITOS

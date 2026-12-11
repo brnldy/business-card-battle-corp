@@ -74,6 +74,7 @@ npm run dev                 # build de desenvolvimento + servidor em http://loca
 Com o servidor de desenvolvimento rodando:
 - `?lobby` vai direto ao lobby; `?duel` vai direto à mesa.
 - `http://localhost:5178/dist/lab.html` mostra cada componente do HUD isolado, em todas as variantes. O HUD é um design system próprio: componentes em `remake/src/hud/components.js` e estilos e tokens em `remake/src/hud/hud.css`.
+- `http://localhost:5178/dist/personagens.html` é o laboratório dos personagens (rivais da mesa): looks, câmeras, pose, gestos, derrota e as animações do arquivo. Os personagens e o rig ficam em `remake/src/characters.js`.
 
 Os modelos 3D de terceiros já estão convertidos em `remake/assets/models/`. Para refazer do zero, rode `node tools/fetch-models.mjs` e depois `node tools/pack-models.mjs` (dentro de `remake/`).
 

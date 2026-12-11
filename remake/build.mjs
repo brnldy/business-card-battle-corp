@@ -70,13 +70,17 @@ if (dev) {
 ${fs.readFileSync(path.join(root, 'src/tokens.css'), 'utf8')}
 ${fs.readFileSync(path.join(root, 'src/hud/hud.css'), 'utf8')}
 ${fs.readFileSync(path.join(root, 'src/lab.css'), 'utf8')}</style></head><body class="theme-buckshot"><div id="app"></div><script>window.__ASSET_BASE__="../"</script><script src="lab.js"></script></body></html>`);
+  // laboratório dos personagens: o rival na sala, com câmera livre, poses, gestos e animações (ver src/charlab.js)
+  const chars = await build({ entryPoints: [path.join(root, 'src/charlab.js')], bundle: true, format: 'iife', write: false, target: 'es2022' });
+  fs.writeFileSync(path.join(root, 'dist/personagens.js'), chars.outputFiles[0].text);
+  fs.writeFileSync(path.join(root, 'dist/personagens.html'), `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Personagens · BCBC</title><style>${fontCss}</style></head><body><script>window.__ASSET_BASE__="../"</script><script src="personagens.js"></script></body></html>`);
   // catálogo do design system: os componentes sozinhos, fora do jogo
   const rd = (f) => fs.readFileSync(path.join(root, f), 'utf8');
   fs.writeFileSync(path.join(root, 'dist/ds.html'), `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Design system · BCBC</title><style>${fontCss}
 ${rd('src/tokens.css')}
 ${rd('src/ds/ds.css')}
 ${rd('src/ds/catalog.css')}</style></head><body>${rd('src/ds/catalog.html')}</body></html>`);
-  console.log('dev build ok', (js.length / 1024).toFixed(0) + 'KB', '+ lab');
+  console.log('dev build ok', (js.length / 1024).toFixed(0) + 'KB', '+ lab + personagens');
 } else {
   const shared = {};
   for (const dir of ['cards', 'img', 'music', 'sfx']) for (const f of fs.readdirSync(path.join(root, 'assets', dir))) shared[`${dir}/${f}`] = dataUri(path.join(root, 'assets', dir, f));
