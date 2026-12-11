@@ -543,9 +543,11 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
         this.A = ch.hands.R.gripNow(); e.p.copy(this.A.p); e.q.copy(this.A.q); this.T0 = trunkCopy(P.trunk);
         // ponto de controle da curva: ao longo da carta, para fora do leque (a saída é na direção da carta)
         this.C = this.A.p.clone().addScaledVector(V3(0, 1, 0).applyQuaternion(e.held[0].obj.quaternion), 0.09);
-        const key = P.solveKey({ R: { grip: placeGrip }, L: P.effTarget('L') }, P.trunk);
-        this.T1 = key.t; this.J0 = armPosture(e.sol); this.J1 = armPosture(key.sol.R);
-        const sw = clearSweep(P, 'R', this.A, placeGrip, this.J0, this.J1, this.T0, this.T1, { lift: 0, tw: [0.15, 0.85] });
+        // o tronco fica onde está: quem leva a carta é o braço (a soltura é perto do corpo); a postura de chegada
+        // é a do IK com este tronco
+        const key = P.poseFor(this.T0, { R: { grip: placeGrip }, L: P.effTarget('L') }, { mode: 'global', samples: 24, apply: false });
+        this.J0 = armPosture(e.sol); this.J1 = armPosture(key.sol.R);
+        const sw = clearSweep(P, 'R', this.A, placeGrip, this.J0, this.J1, this.T0, this.T0, { lift: 0, tw: [0, 1] });
         this.J1 = sw.J1; this.tw = sw.tw;
         this.rf = fanItem ? refan(P, T(0.35)) : null;
         const h = e.held[0]; this.h0 = { p: h.p.clone(), q: h.q.clone() }; this.dpsi = gripP.psi - grip.psi;
@@ -555,12 +557,13 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
       frame(P, s) {
         const u = fling(s), a = 1 - u;
         e.p.copy(this.A.p).multiplyScalar(a * a).addScaledVector(this.C, 2 * u * a).addScaledVector(placeGrip.p, u * u);
-        e.q.slerpQuaternions(this.A.q, placeGrip.q, mj(seg(s, 0.1, 0.85)));
-        if (this.J0 && this.J1) e.joint = postureLerp(this.J0, this.J1, mj(seg(s, this.tw[0], this.tw[1])), e.joint ?? undefined);
-        trunkLerp(this.T0, this.T1, mj(seg(s, -0.08, 1.1)), P.trunk);
+        // o giro da mão e a postura do braço andam junto com a posição (não antes: senão o punho dobra parado e só
+        // depois a mão sai)
+        e.q.slerpQuaternions(this.A.q, placeGrip.q, u);
+        if (this.J0 && this.J1) e.joint = postureLerp(this.J0, this.J1, clamp((u - this.tw[0]) / (this.tw[1] - this.tw[0]), 0, 1), e.joint ?? undefined);
         this.rf?.frame(P, s);
         // a carta assenta na pegada planejada e gira na pinça até a pegada de soltar
-        const h = e.held[0], st = mj(seg(s, 0, 0.3)), r = Q().setFromAxisAngle(V3(0, 0, 1), this.dpsi * mj(seg(s, 0.25, 0.85)));
+        const h = e.held[0], st = mj(seg(s, 0, 0.3)), r = Q().setFromAxisAngle(V3(0, 0, 1), this.dpsi * u);
         h.p.lerpVectors(this.h0.p, grip.p, st).applyQuaternion(r);
         h.q.slerpQuaternions(this.h0.q, grip.q, st).premultiply(r);
         pinW(1 - mj(seg(s, 0, 0.6)));               // o leque volta a seguir o tronco
