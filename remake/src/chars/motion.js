@@ -196,8 +196,13 @@ export class Performer {
 
   // ─────────── fila ───────────
   push(move) { this.moves.push(move); return move; }
+  /**
+   * tarefa que corre em paralelo à fila (não mexe no corpo): a carta que voa sozinha até a casa enquanto a mão
+   * volta. { dur, frame(s), end() }; o tempo é o do relógio (não espera a fila).
+   */
+  spawn(task) { (this.fx ??= []).push(Object.assign(task, { t: 0 })); return task; }
   clear() { this.moves.length = 0; this.cur = null; }
-  get busy() { return !!this.cur || this.moves.length > 0; }
+  get busy() { return !!this.cur || this.moves.length > 0 || !!this.fx?.length; }
 
   /** um quadro: avança o movimento atual (ou o ocioso), põe o corpo e as mãos */
   update(dt) {
@@ -228,6 +233,13 @@ export class Performer {
     }
     this.render();
     if (this.cur && s >= 1) { const m = this.cur; this.cur = null; m.end?.(this); }
+    if (this.fx?.length) {
+      for (const f of this.fx.slice()) {
+        f.t += dt; const u = clamp(f.t / Math.max(1e-3, f.dur), 0, 1);
+        f.frame?.(u);
+        if (u >= 1) { this.fx.splice(this.fx.indexOf(f), 1); f.end?.(); }
+      }
+    }
   }
 
   /** escreve a pose do quadro: tronco (com respiração), braços, dedos, olhar, cartas presas */

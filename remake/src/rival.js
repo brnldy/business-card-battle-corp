@@ -88,6 +88,11 @@ export function createRival2(scene, look, { place, table, badgeMat }) {
   // pegada de OFERECER (tasks.cardPlay): para tirar uma carta, a mão esquerda inclina o leque para trás (face a ~29°
   // acima da horizontal, virada para ele) — em pé assim a direita não consegue pinçar a borda sem quebrar o punho
   perf.fanFace = 0.5; perf.fanPick = fanHold(perf); perf.fanFace = 0;
+  // o leque também pode ficar baixo, perto da borda (quem espera a vez nem sempre segura as cartas no alto): o
+  // rival troca entre os dois de vez em quando, parado (tick)
+  const fanHi = perf.fanHold;
+  perf.fanBox = { y: [0.04, 0.1], z: [0.24, 0.36], x: [-0.01, 0.12] }; const fanLo = fanHold(perf);
+  perf.fanBox = { y: [0.11, 0.2], z: [0.2, 0.33], x: [-0.01, 0.1] };
   perf.opponentEye = ch.root.worldToLocal(PLAYER_EYE.clone());
   perf.opponentGaze(perf.gaze.p);
   perf.render();
@@ -129,7 +134,7 @@ export function createRival2(scene, look, { place, table, badgeMat }) {
   }
 
   // ── estado ──
-  const st = { want: 0, slump: 0 };
+  const st = { want: 0, slump: 0, fanT: 4 };
   const T = (d, sp) => d / Math.max(0.05, sp);
   const queue = { chain: Promise.resolve(), pending: 0 };
   const lay = { n: -1, items: null };
@@ -214,6 +219,13 @@ export function createRival2(scene, look, { place, table, badgeMat }) {
       perf.slumped = k;
       perf.trunkExtra = k ? { lean: 0.3 * k, bend: 0.12 * k } : null;
       fanOn(st.want > 0 && k < 0.05, T(0.45, 1));
+      // leque alto ou baixo: a cada 3–8 s, parado (fora de uma jogada e de outra troca), sorteia um dos dois
+      st.fanT -= dt;
+      if (st.fanT <= 0 && perf.fan && !perf.busy && queue.pending === 0 && !perf.xf?.L && k < 0.05) {
+        st.fanT = 3 + 5 * Math.random();
+        const want = Math.random() < 0.5 ? fanLo : fanHi;
+        if (perf.fanHold !== want) { perf.fanHold = want; perf.restBlend('L', 0.55, null, 0.01); }
+      }
       // gesto da cabeça (pivô do duelo; 0.14 de x é o repouso dele)
       const r = head.rotation;
       perf.headExtra = { pitch: (r.x - 0.14) * 0.8 * (1 - k) + 0.55 * k, yaw: r.y * 0.8 * (1 - k), roll: r.z * 0.8 };
