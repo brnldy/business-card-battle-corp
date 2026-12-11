@@ -56,7 +56,7 @@ async function boot() {
   await loadAll((p) => { $('msg').textContent = `carregando… ${Math.round(p * 100)}%`; });
   gfx = new Gfx($('gl'));
   gfx.renderer.setClearColor(T.bg, 1);
-  R = buildScene();
+  R = buildScene({ rival: 'antigo' }); // o laboratório usa o rig antigo (pose.w, rig.clips…)
   const pm = new THREE.PMREMGenerator(gfx.renderer);
   R.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; R.scene.environmentIntensity = 0.16; pm.dispose();
   controls = new OrbitControls(R.camera, gfx.renderer.domElement); controls.enableDamping = true;

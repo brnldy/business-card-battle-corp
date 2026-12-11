@@ -434,8 +434,8 @@ export const RIVAL_LOOKS = {
   longo:   { body: 'business_woman', skin: '#c08a60', hair: '#141010', style: 'long' },                    // cabelo longo preto, pele marrom clara
   idoso:   { body: 'business_man', skin: '#e2c48e', hair: '#e6e2d6', mustache: '#e6e2d6', old: true },    // pele amarela, cabelo e bigode brancos
 };
-const LOOK_UP = -0.45; // quanto as pessoas levantam o rosto para encarar o jogador (radianos)
-const SUIT = '#1d2026', SHIRT = '#a9a5a0';
+export const LOOK_UP = -0.45; // quanto as pessoas levantam o rosto para encarar o jogador (radianos)
+export const SUIT = '#1d2026', SHIRT = '#a9a5a0';
 const HAND = 0.86;     // mãos um pouco menores que as do modelo
 // o que pode encostar no tampo: as mãos e as mangas; e o tronco, quando o rival desaba
 const ARMS_ON_TABLE = /^(Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d|LowerArm|UpperArm)[LR]$/;
@@ -452,10 +452,10 @@ const mesh = (g, m) => new THREE.Mesh(g, m);
 const cyl = (rt, rb, h, seg, m) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m);
 const M = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
 const shadow = (o) => { o.traverse((c) => { if (c.isMesh) c.castShadow = true; }); return o; };
-function tune(o, fn) { o.traverse((c) => { if (c.isMesh) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => fn(m, c)); }); return o; }
+export function tune(o, fn) { o.traverse((c) => { if (c.isMesh) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => fn(m, c)); }); return o; }
 
 // paleta do Business Man: 8 faixas (terno, camisa, gravata, pele, cabelo, cabelo, …); troca só pele e cabelo
-function manPalette(srcMap, look) {
+export function manPalette(srcMap, look) {
   const img = srcMap?.image, W = 32, H = 4, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'); if (img) g.drawImage(img, 0, 0, W, H);
   const hair = look.hair === 'skin' ? look.skin : look.hair;
@@ -930,7 +930,7 @@ export function createRival(scene, look, { place, table, badgeMat }) {
 
 // mangas: o Formal Woman vem com os braços de fora. Os triângulos do braço (pelo peso dos ossos) ganham o tecido do
 // terno, e a faixa perto do punho vira o punho da camisa; as mãos continuam de pele.
-function sleeves(part) {
+export function sleeves(part) {
   const g = part.geometry, idx = g.index, sI = g.attributes.skinIndex, sW = g.attributes.skinWeight, bones = part.skeleton.bones;
   if (!idx) return;
   const ARM = /^(UpperArm|LowerArm|Shoulder)[LR]$/, HAND = /^(Wrist|Thumb|Index|Middle|Ring|Pinky)\d?[LR]$/;
@@ -954,7 +954,7 @@ function sleeves(part) {
 
 // corta o cabelo longo da Formal Woman: tudo abaixo da linha de corte sobe até ela (chanel na altura do queixo;
 // preso na altura das orelhas, mais rente à cabeça). Mexe numa cópia da malha, na pose de origem.
-function cutHair(hair, skin, style) {
+export function cutHair(hair, skin, style) {
   hair.updateMatrixWorld(true); skin.updateMatrixWorld(true);
   const v = V3(), sb = new THREE.Box3(), sp = skin.geometry.attributes.position;
   for (let i = 0; i < sp.count; i++) sb.expandByPoint(v.fromBufferAttribute(sp, i).applyMatrix4(skin.matrixWorld));
@@ -1025,7 +1025,7 @@ const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, k) => a + (b - a) *
 const DEG = Math.PI / 180;
 
 /** peças do rosto das pessoas: skin = malha da pele (para achar o rosto); hairPart = malha do cabelo */
-function dressHead(bone, skin, hairPart, look) {
+export function dressHead(bone, skin, hairPart, look) {
   const parts = new THREE.Group(), probe = faceProbe(skin, bone);
   const dark = (col) => new THREE.Color(col).multiplyScalar(0.75);
   if (look.beard) { // barba cheia: queixo, maxilar, costeletas e bigode, com a boca aberta no meio
@@ -1083,7 +1083,7 @@ function dressHead(bone, skin, hairPart, look) {
 // ───────── a cabeça de TV ─────────
 // tela (em unidades locais do modelo): centro x/y, largura, altura, z da frente
 const TV = { key: 'Television_01', scale: 4.4, screen: [-0.062, 0.243, 0.372, 0.3, 0.2], bulge: 0.018 };
-function makeTvHead() {
+export function makeTvHead() {
   const H = TV, group = new THREE.Group();
   const tv = model(H.key); tv.scale.setScalar(H.scale); group.add(tv);
   tune(tv, (m) => { m.envMapIntensity = 0.6; m.color.multiplyScalar(0.9); });

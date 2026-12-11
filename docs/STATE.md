@@ -57,7 +57,19 @@ Os personagens agora são montados do zero em **`remake/src/chars/`**, longe da 
 - **Medido nas 10 casas:**
   - nenhum vértice da mão nem canto da carta abaixo do tampo;
   - extensão máxima do punho de 36° (antes chegava a 57°).
-- **Não integrado ainda:** `characters.js`, `duel.js` e `scene.js` estão como antes. Pendências em `docs/PERSONAGENS.md` §9.
+- **No jogo:** o rival do duelo já é o personagem novo (`remake/src/rival.js`, ver a seção seguinte). `?rival=antigo` abre o antigo.
+
+#### Personagem novo na mesa do jogo (11/12/2026, quinta rodada)
+O rival do duelo agora é o personagem de `remake/src/chars/`, montado por **`remake/src/rival.js`** (`createRival2`) com o mesmo contrato do antigo (`characters.js` continua lá; `?rival=antigo` abre o antigo e o laboratório `personagens.html` usa o antigo).
+- **Na mesa:** sentado numa cadeira alta, com apoio para os pés, na escala da mesa (1 m = 7 unidades). O leque é "virtual": as cartas do jogo ficam na pinça esquerda. A cabeça (TV ou rosto) e o crachá vão nos ossos.
+- **Leque:** em repouso fica em pé, com os versos para a câmera do jogador. Para jogar, a mão esquerda inclina o leque para trás e oferece a carta, sem acompanhar o tronco. A direita pega pela borda, leva, pousa inclinada e solta acima do tampo. Com a última carta, a esquerda volta para a mesa.
+- **Mostrar a carta:** só na mão, e só quando a carta se desfaz ali. Carta que vai para a mesa se mostra na mesa (o detalhe abre quando ela sai do leque), e a jogada fica mais rápida.
+- **Medido no jogo** (relógio falso, quadro a quadro, mão de 10 cartas → casa 5 e casa 1, e mão de 1 carta → casa 3, com a mulher):
+  - erro da pinça ao pegar: 0,0 cm / 0° (antes: 23° a 93°, a carta ia torta ou flutuando);
+  - tronco: no máximo ~10° (antes: 26° de inclinação e 29° de giro);
+  - mão abaixo do tampo: 0 mm nas duas jogadas do leque cheio e 1,2 mm num quadro na do leque mínimo (antes: até 40 mm, o cotovelo raspava a borda ao girar);
+  - punho: extensão máxima de 41–44° no pouso; pronação de 47–59°. Estão dentro da amplitude e acima da faixa funcional (~35° e 50°).
+- **Pendências:** `docs/PERSONAGENS.md` §9. A principal é o engasgo de 50–78 ms no planejamento. Também: a cabeça fica acima da borda da tela na câmera do jogador, e a troca de mão do leque conforme o lado da casa (sugestão do autor) ainda não foi feita.
 
 ### Arquivo de decks refeito (27/11/2026)
 A tela "Decks e coleção" (`remake/src/lobbyui.js`, seção *arquivo*; estilos em `lobby.css`) virou três telas:

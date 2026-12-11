@@ -17,14 +17,14 @@
 import * as THREE from 'three';
 import { trunkZero, SPINE_SHARE as SH } from './ik.js';
 import { comfort } from './joints.js';
-import { SHAPES, shapeCopy } from './hand.js';
+import { SHAPES, shapeCopy, shapeLerp } from './hand.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const Q = () => new THREE.Quaternion();
 const D = Math.PI / 180;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 /** mínimo solavanco: posição normalizada de 0 a 1 */
-export const mj = (s) => (s <= 0 ? 0 : s >= 1 ? 1 : s * s * s * (10 + s * (-15 + 6 * s)));
+export const mj = (s) => (s <= 0 ? 0 : s >= 1 ? 1 : Math.min(1, s * s * s * (10 + s * (-15 + 6 * s)))); // (o arredondamento passaria de 1 perto do fim)
 const seg = (s, a, b) => clamp((s - a) / (b - a), 0, 1);
 const SIDES = ['L', 'R'];
 
@@ -144,8 +144,7 @@ export class Performer {
     const wr = {};
     for (const s of SIDES) {
       const tg = targets[s]; if (!tg) continue;
-      const g = tg.frame === 'chest' ? this.fromChest(tg.grip) : tg.grip;
-      wr[s] = tg.wrist ?? ch.hands[s].wristFor(g.p, g.q);
+      wr[s] = tg.wrist ?? (() => { const g = this.gripOf(tg); return ch.hands[s].wristFor(g.p, g.q); })();
     }
     // clavículas pelo ritmo escapuloumeral, a partir de onde cada punho vai
     for (const s of SIDES) if (wr[s]) { const c = rig.clavicleFor(s, wr[s].p); tt.clav[s].elev += c.elev; tt.clav[s].prot += c.prot; }
@@ -165,7 +164,7 @@ export class Performer {
         // tg.joint e a mão fica para onde eles a levam (a orientação sai da postura, não o contrário)
         ctx.qHand = null; ctx.wristDefault = tg.joint.wrist; ctx.phiHint = undefined;
         if (tg.grip) {
-          const hand = ch.hands[s], gp = tg.frame === 'chest' ? this.fromChest(tg.grip).p : tg.grip.p;
+          const hand = ch.hands[s], gp = tg.frame === 'chest' ? this.gripOf(tg).p : tg.grip.p;
           let q = tg.grip.q;
           for (let it = 0; it < 3; it++) {
             ctx.W = hand.wristFor(gp, q).p;
@@ -181,7 +180,7 @@ export class Performer {
       // a pinça cai certa mesmo com a mão cortada na amplitude: refaz o punho com a orientação que deu
       // (r.qHand é a orientação do osso da mão; a da pinça é r.qHand · grip.q)
       if (tg.grip && !tg.joint && r.err > 0.5 * D) {
-        const hand = ch.hands[s], gp = tg.frame === 'chest' ? this.fromChest(tg.grip).p : tg.grip.p;
+        const hand = ch.hands[s], gp = tg.frame === 'chest' ? this.gripOf(tg).p : tg.grip.p;
         const w2 = hand.wristFor(gp, r.qHand.clone().multiply(hand.grip.q));
         ctx.W = w2.p; ctx.phiHint = r.phi; ctx.phiWeight = 2;
         r = arm.solve(ctx, { mode: 'local', window: 0.2 });
@@ -213,9 +212,18 @@ export class Performer {
       }
       this.cur = this.moves.shift(); this.cur.t = 0; this.cur.start?.(this);
     }
+    // trocas suaves do descanso (restBlend): o relógio delas anda à parte da fila de movimentos
+    for (const sd of SIDES) {
+      const x = this.xf?.[sd]; if (!x) continue;
+      x.t += dt;
+      if (x.S1) this.eff[sd].shape = shapeLerp(x.S0, x.S1, mj(clamp(x.t / x.dur, 0, 1)));
+      if (x.t >= x.dur) this.xf[sd] = null;
+    }
     let s = 1;
     if (this.cur) {
       this.cur.t += dt; s = clamp(this.cur.t / this.cur.dur, 0, 1);
+      // um movimento com `until` (segurar até um sinal de fora) só acaba quando o sinal vem
+      if (this.cur.until && !this.cur.until()) s = Math.min(s, 0.999);
       this.cur.frame?.(this, s);
     }
     this.render();
@@ -231,8 +239,13 @@ export class Performer {
     t.bend -= 0.008 * br; t.clav.L.elev += 0.006 * br; t.clav.R.elev += 0.006 * br;
     t.shift.x += 0.006 * Math.sin(this.idleT * 2 * Math.PI / 9.0);
     t.side += 0.006 * Math.sin(this.idleT * 2 * Math.PI / 9.0 + 0.6);
+    // desvio de fora (o jogo: derrota → o tronco cai para a frente)
+    const tx = this.trunkExtra; if (tx) { t.lean += tx.lean ?? 0; t.bend += tx.bend ?? 0; t.twist += tx.twist ?? 0; t.side += tx.side ?? 0; }
     // olhar: cabeça e pescoço para o alvo (o olhar pesa conforme o movimento)
     this.aimHead(t);
+    // o tronco deste quadro antes dos alvos: um alvo preso ao peito lido agora (restBlend) não pode sair do tronco
+    // de teste que o start() de um movimento deixou no rig
+    ch.rig.setTrunk(t);
     const targets = {};
     for (const s of SIDES) targets[s] = this.effTarget(s);
     const r = this.poseFor(t, targets, { mode: 'local' });
@@ -256,7 +269,15 @@ export class Performer {
   /** alvo de uma mão neste quadro */
   effTarget(s) {
     const e = this.eff[s];
-    if (e.mode === 'rest') return this.restTarget(s);
+    if (e.mode === 'rest') {
+      const x = this.xf?.[s];
+      if (!x) return this.restTarget(s);
+      // troca suave: do punho de quando a troca começou até o descanso de agora, por cima da mesa
+      const B = this.restWrist(s), u = clamp(x.t / x.dur, 0, 1);
+      x.p ??= V3(); x.q ??= Q();
+      pathPoint(x.A.p, B.p, u, { lift: x.lift, up: true, down: true }, x.p); x.q.slerpQuaternions(x.A.q, B.q, mj(u));
+      return { wrist: { p: x.p, q: x.q }, oriWeight: 0.6 };
+    }
     // 'wrist': e.p/e.q são do punho (volta ao descanso); 'grip': da pinça
     if (e.mode === 'wrist') return { wrist: { p: e.p, q: e.q }, oriWeight: e.oriWeight ?? 0.6, joint: e.joint ?? undefined };
     return { grip: { p: e.p, q: e.q }, oriWeight: e.oriWeight ?? 1, joint: e.joint ?? undefined };
@@ -288,11 +309,13 @@ export class Performer {
    */
   restTarget(s) {
     const ch = this.ch, tb = ch.stance.table, J = ch.J, sg = s === 'L' ? 1 : -1;
-    if (s === 'L' && this.fan && this.fanHold) return { grip: this.fanHold, frame: 'chest', oriWeight: 1 };
+    if (s === 'L' && this.fan && this.fanHold) return { grip: this.fanHold, frame: 'chest', oriWeight: 1, pin: this.fanPin };
     if (tb) {
       // ponto sob o meio dos dedos: na frente do ombro, um palmo depois da borda; a altura sai da malha da mão
       // relaxada nessa orientação (o ponto mais baixo dela 2 mm acima do tampo: a mão pousa, não afunda nem flutua)
       const p = this.seated ? V3(sg * 0.15, 0, tb.edge + 0.13) : V3(sg * 0.17, 0, Math.max(tb.edge + 0.06, this.front + 0.22));
+      // derrotado (slumped 0..1): as mãos escorregam para a frente e um pouco para fora
+      if (this.slumped) p.add(V3(sg * 0.05 * this.slumped, 0, 0.13 * this.slumped));
       const fingers = V3(-sg * 0.35, -0.22, 1).normalize(), palm = V3(-sg * 0.25, -1, 0.1).normalize();
       const q = J.handQuat(s, fingers, palm), w = p.addScaledVector(V3(fingers.x, 0, fingers.z), -0.07);
       this.restLow ??= {};
@@ -308,7 +331,38 @@ export class Performer {
   get front() { const st = this.ch.stance; return st.table ? st.table.edge - st.standOff : 0.12; }
 
   /** onde a mão esquerda segura o leque agora (pinça, espaço de root) */
-  fanGrip() { return this.fanHold ? this.fromChest(this.fanHold) : null; }
+  fanGrip() { return this.fanHold ? this.gripOf({ grip: this.fanHold, frame: 'chest', pin: this.fanPin }) : null; }
+  /**
+   * Pinça de um alvo, no espaço de root e com o tronco de agora. Um alvo preso ao peito (o leque) pode ter `pin`
+   * ({ g, w }: uma pinça fixa no espaço de root e o peso dela): numa jogada a mão do leque deixa de seguir o tronco e
+   * oferece a carta (tasks.cardPlay) — senão o leque foge da outra mão quando o tronco gira para alcançá-lo.
+   */
+  gripOf(tg) {
+    const g = tg.frame === 'chest' ? this.fromChest(tg.grip) : { p: tg.grip.p.clone(), q: tg.grip.q.clone() };
+    const pin = tg.pin;
+    if (pin && pin.w > 0) { g.p.lerp(pin.g.p, pin.w); g.q.slerp(pin.g.q, pin.w); }
+    return g;
+  }
+
+  /** o descanso de agora como pose do punho (para as trocas suaves) */
+  restWrist(s) {
+    const r = this.restTarget(s);
+    if (r.wrist) return r.wrist;
+    const g = this.gripOf(r);
+    return this.ch.hands[s].wristFor(g.p, g.q);
+  }
+  /**
+   * Troca suave do descanso de uma mão (leque → mesa quando a última carta sai, mesa → leque quando chegam cartas,
+   * derrota): por `dur` s o alvo vai do punho de agora até o descanso novo, por cima (mínimo solavanco), e a forma da
+   * mão vai para `shape`. Independe da fila de movimentos: a outra mão pode estar no meio de uma jogada.
+   */
+  restBlend(s, dur = 0.45, shape = null, lift = 0.03) {
+    const J = this.ch.J, w = this.ch.hands[s].wrist;
+    this.xf ??= {};
+    this.xf[s] = { t: 0, dur: Math.max(1e-3, dur), lift, A: { p: J.pos(w), q: J.world(w) }, S0: shapeCopy(this.eff[s].shape), S1: shape };
+  }
+  /** para onde a cabeça olha quando encara o oponente (espaço de root): o jogo põe aqui a câmera do jogador */
+  opponentGaze(out = V3()) { return this.opponentEye ? out.copy(this.opponentEye) : out.set(0, this.eyes().y, 2.0); }
 
   /** cabeça e pescoço para o alvo do olhar, descontando o giro do tronco */
   aimHead(t) {
@@ -320,6 +374,8 @@ export class Performer {
     const w = this.gaze.w;
     // os olhos fazem parte do desvio: a cabeça leva ~75% na horizontal e ~60% na vertical
     t.head.yaw = clamp(0.75 * yaw * w, -1.1, 1.1); t.head.pitch = clamp(0.6 * pitch * w, -0.5, 0.7);
+    // gesto por cima do olhar (o jogo: aceno, virar a cabeça, a cabeça caída na derrota), radianos
+    const hx = this.headExtra; if (hx) { t.head.yaw += hx.yaw ?? 0; t.head.pitch += hx.pitch ?? 0; t.head.roll += hx.roll ?? 0; }
   }
 }
 
@@ -340,6 +396,6 @@ export function pathPoint(A, B, s, { lift = 0, up = false, down = false } = {}, 
   const a = up ? 0.18 : 0, b = down ? 0.78 : 1;
   const uh = mj(seg(s, a, b)), uv = mj(s);
   out.lerpVectors(A, B, uh);
-  out.y = A.y + (B.y - A.y) * uv + lift * Math.sin(Math.PI * mj(s)) ** 1.2;
+  out.y = A.y + (B.y - A.y) * uv + lift * Math.max(0, Math.sin(Math.PI * mj(s))) ** 1.2; // (seno negativo ** 1,2 = NaN)
   return out;
 }

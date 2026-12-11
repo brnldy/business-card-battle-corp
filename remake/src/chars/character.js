@@ -92,7 +92,18 @@ function measureSeat(model, rig) {
  */
 export async function loadCharacter(kind = 'homem', opts = {}) {
   const gltf = await loadGltf(BODIES[kind] ?? kind);
-  const model = cloneSkinned(gltf.scene);
+  return makeCharacter(cloneSkinned(gltf.scene), kind, opts);
+}
+
+/**
+ * Monta o personagem sobre um modelo já carregado (um clone só dele: os ossos são refeitos aqui). Síncrono — o jogo
+ * usa com os modelos que já carregou (assets.js). Mudanças na malha que dependem dos nomes originais dos ossos
+ * (roupa, cabelo) vêm ANTES: buildBody acrescenta ossos de torção.
+ * @param {THREE.Object3D} model
+ * @param {string} kind nome do corpo (só para o nome do grupo)
+ * @param {{ proportions?: object|null, twist?: boolean }} [opts] opções do corpo (body.js)
+ */
+export function makeCharacter(model, kind = 'homem', opts = {}) {
   const body = buildBody(model, opts);
   model.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; } });
   const root = new THREE.Group(); root.name = `personagem:${kind}`; root.add(model);
@@ -117,7 +128,7 @@ export async function loadCharacter(kind = 'homem', opts = {}) {
      * avança (o osso Root) para ficar a essa distância. Sentado, a cadeira sai das pernas dele (assento na altura da
      * dobra do joelho) e fica em ch.stance.seat ({ top, back, front, width, … }, espaço do modelo).
      */
-    setStance({ table = null, standOff = 0.15, seated = false } = {}) {
+    setStance({ table = null, standOff = 0.15, seated = false, fan = 5 } = {}) {
       ch.table = table; ch.stance.table = table; ch.stance.standOff = standOff; ch.stance.seated = !!seated;
       const dz = table ? (table.edge - standOff) - front0 : 0;
       ch.stance.dz = dz;
@@ -137,8 +148,9 @@ export async function loadCharacter(kind = 'homem', opts = {}) {
       perf.clear(); perf.trunk = trunkZero();
       for (const s of ['L', 'R']) if (perf.eff[s].mode !== 'rest' && !perf.eff[s].held) perf.eff[s].mode = 'rest';
       perf.fanHold = null;
-      if (table && !perf.fan) setFan(perf, 5);
-      else if (perf.fan) perf.fanHold = fanHold(perf);
+      // fan: cartas do leque que o estúdio cria (0 = nenhuma: o jogo cuida das cartas e o leque é "virtual")
+      if (table && !perf.fan && fan > 0) setFan(perf, fan);
+      else if (perf.fan || table) perf.fanHold = fanHold(perf);
       if (table) perf.gaze.p.set(0, table.top, table.edge + 0.2);
       perf.render();
     },
@@ -175,7 +187,7 @@ export async function loadCharacter(kind = 'homem', opts = {}) {
       if (task.kind === 'alcance') reach(perf, task.side ?? 'R', task.target.clone().sub(V3(0, 0, 0)));
       else if (task.kind === 'carta') {
         if (!perf.fan?.cards.length) setFan(perf, 5);
-        res = playCard(perf, { slot: task.to, faceUp: task.faceUp !== false, index: task.index ?? null, readable: task.readable ?? 'opponent' });
+        res = playCard(perf, { slot: task.to, faceUp: task.faceUp !== false, index: task.index ?? null, readable: task.readable ?? 'opponent', show: task.show ?? 0, speed: task.speed ?? 1 });
       }
       let cancelled = false;
       const done = new Promise((resolve) => {

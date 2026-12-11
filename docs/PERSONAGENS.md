@@ -105,6 +105,16 @@ Em pé, com a mesa alta, o braço descia em diagonal até o tampo e o punho tinh
     - uma caixa de posição em frente ao peito;
     - a folga do antebraço e das cartas para o tronco e a mesa.
   - A pegada fica no referencial do peito: o leque acompanha o tronco quando ele se inclina.
+  - **Oferecer a carta (numa jogada):** a mão esquerda para de seguir o tronco e vai para uma segunda postura, a de
+    oferecer (`perf.fanPick`), enquanto a direita alcança. Depois que a carta sai, o leque volta a seguir o peito.
+    - Sem isso o leque foge: o tronco gira para alcançar a carta, o leque gira junto e a mão direita persegue um
+      alvo que anda (no jogo, 19 cm para a esquerda e 16 cm para baixo numa jogada da ponta do leque).
+    - O alvo da mão direita é a carta presa à pinça esquerda de verdade, não a pose que o chamador informa (o jogo
+      interpola as cartas e elas chegam atrasadas).
+  - **No jogo:** em repouso o leque fica em pé (`fanFace = 0`, face na horizontal virada para ele), para a câmera
+    do jogador ver os versos. Em pé assim nenhuma pegada da direita é confortável: o erro da pinça ao pegar ia de
+    23° a 93° conforme a carta. Para pegar, a esquerda inclina o leque 29° para trás (`fanFace = 0,5` na postura
+    de oferecer), e aí a pinça pega com erro de 0°.
 - **Escolha da pegada (`playCard`):**
   - **Candidatos:** cada pegada candidata é a carta entre o polegar e o lado do indicador, em ângulos de 22,5°, nas duas faces.
   - **Custo da pegada:** sai do conforto da postura de pegar (no leque) e da postura de pousar (na casa, com o tronco que alcança a casa).
@@ -128,6 +138,20 @@ Em pé, com a mesa alta, o braço descia em diagonal até o tampo e o punho tinh
 - **Repouso da mão direita:**
   - palma para baixo, um palmo além da borda;
   - a altura sai da malha da mão relaxada naquela orientação (ponto mais baixo 2 mm acima do tampo), então ela pousa sem afundar nem flutuar.
+- **Mostrar a carta na mão:** só quando ela não vai para a mesa (efeito que se desfaz na mão).
+  - Mostrar "de pé, de frente para o oponente" pede girar a mão uns 180° em relação a como ela tirou a carta do
+    leque (a face estava virada para quem segura), e nenhuma pegada chega lá.
+  - Então a face fica entre "para cima" (α = 0) e "de pé" (α = 90°), com o topo para longe do oponente. O α sai da
+    escolha da pegada, junto com ela: o mais perto de "para os olhos do oponente" que a mão alcança com conforto.
+  - Carta que vai para a mesa se mostra na mesa: o jogo abre o detalhe quando ela sai do leque.
+- **Cotovelo fora da mesa na varredura:** num trecho interpolado nas juntas o giro do cotovelo vai em linha reta. Logo
+  depois de tirar a carta do leque o braço está dobrado e o círculo do cotovelo é grande, e girando cedo o cotovelo
+  passava rente ao tampo (no jogo, até 4 cm abaixo da borda por 2 quadros). Antes de cada trecho a varredura é
+  simulada. Se o cotovelo ou o antebraço passam a menos de 4,2 cm do tampo, o trecho procura, nesta ordem: girar o
+  cotovelo mais tarde (com o braço já esticado), subir mais o caminho e trazer a postura de chegada para o lado da
+  de saída.
+- **Continuidade:** cada trecho parte da pinça onde a mão está de fato, não da última pose pedida. Se a pinça pegou
+  a carta um pouco fora do planejado, a carta assenta na pegada planejada enquanto sai do leque.
 - **Leitura da carta:** o padrão `readable: 'opponent'` põe o topo da carta virado para o personagem, legível pelo jogador do outro lado. É a convenção do `slotPose` do duelo (Q_UP dos dois lados).
 
 ## 6. Clipping: por que não física de corpo rígido
@@ -188,18 +212,28 @@ As medições foram feitas no estúdio, com o personagem sentado, a carta do leq
 - Funções disponíveis: `setBody`, `setTable({ seated, topFrac, standOff })`, `setMode`, `play({ kind: 'carta', from: 'leque', to, faceUp })`, `pose`, `setRom`, `sweep`, `setCompare`.
 - `globalThis.__CHAR_DEBUG__ = 1` liga o registro da escolha de pegada e da postura do leque.
 
-## 9. Pendências antes de levar para a mesa do jogo
+## 9. No jogo (`remake/src/rival.js`)
 
-- **Integração (não feita, de propósito):** `characters.js`, `duel.js` e `scene.js` não mudaram.
-  - O jogo deve importar `chars/character.js`, chamar `setStance` com a mesa da cena (sentado) e trocar `R.opp.playCard` por `play({ kind: 'carta', … })`.
-  - Ligar a `TaskHandle.done` às esperas do duelo.
-- **Engasgo no início da jogada:** os 50–78 ms de planejamento podem custar 3–4 quadros. Dá para planejar durante o quadro anterior ou repartir o cálculo entre quadros.
-- **Em pé, casa mais longe:**
-  - o punho chega a 52° de extensão e o cotovelo quase estica (18°);
-  - em pé o tronco ainda se inclina pouco (5°);
-  - sentado, que é o padrão, isso não acontece.
-- **Pronação na mulher, casa mais perto:** a pronação chega a 63–64° no pouso. Está dentro da amplitude (80°) e acima da faixa funcional (50°).
-- **Leque:** fica pequeno e numa pinça lateral fechada. Vale conferir com o olho do autor antes da integração.
+- **Integrado:** o rival do duelo é o personagem novo (`createRival2`). O antigo continua em `characters.js` e
+  abre com `?rival=antigo` (o laboratório `personagens.html` usa o antigo).
+  - O contrato com o duelo é o mesmo do antigo (`holdCards`, `fanSlot`, `playCard` com `taken/showing/shown/released/landed/done`, `pose()`, `letGo()`).
+  - O leque é "virtual": as cartas são as do jogo, posicionadas pela pinça esquerda (`fanSlot`).
+  - Sentado numa cadeira alta, na escala da mesa (1 m = 7 unidades); a câmera do jogador é o "olho do oponente".
+- **Medido no jogo (quadro a quadro, relógio falso, câmera do jogador):** ver `docs/STATE.md`.
+- **Pendências:**
+  - **Engasgo no início da jogada:** os 50–78 ms de planejamento podem custar 3–4 quadros. Dá para planejar
+    durante o quadro anterior ou repartir o cálculo entre quadros.
+  - **Cabeça fora do quadro:** na câmera do jogador a cabeça do rival fica acima da borda da tela.
+  - **Leque em repouso:** o punho esquerdo fica em 44° de extensão para manter o leque em pé (a faixa funcional
+    vai até ~35°).
+  - **Troca de mão:** sugestão do autor, ainda não feita: jogar com a mão do lado da casa e passar o leque para a
+    outra. Os dois lados já são simétricos no rig; falta a passagem do leque.
+  - **Em pé, casa mais longe:**
+    - o punho chega a 52° de extensão e o cotovelo quase estica (18°);
+    - em pé o tronco ainda se inclina pouco (5°);
+    - sentado, que é o padrão, isso não acontece.
+  - **Pronação na mulher, casa mais perto:** a pronação chega a 63–64° no pouso. Está dentro da amplitude (80°) e
+    acima da faixa funcional (50°).
 
 ## 10. Referências
 

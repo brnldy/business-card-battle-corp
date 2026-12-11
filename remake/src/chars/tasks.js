@@ -62,6 +62,8 @@ export function fanLayout(n, spread = 9 * D) {
  * Busca por padrões a partir de algumas posturas de partida. Devolve a pinça no referencial do peito (o leque vai
  * junto quando o tronco se mexe) e a postura achada (info).
  */
+/** onde fica o centro do leque (m): acima do tampo, à frente do tronco, para a esquerda */
+export const FAN_BOX = { y: [0.13, 0.24], z: [0.17, 0.3], x: [-0.01, 0.1] };
 export function fanHold(perf) {
   const ch = perf.ch, J = ch.J, rig = ch.rig, tb = ch.stance.table, hand = ch.hands.L;
   const keepTrunk = trunkCopy(perf.trunk);
@@ -72,7 +74,8 @@ export function fanHold(perf) {
   const center = fanLayout(1)[0].p;                         // centro da carta do meio, no referencial da pinça
   const corner = V3(-CARD.w / 2, -CARD.h / 2, 0);           // canto de baixo mais afastado (para não tocar a mesa)
   const up0 = V3(Math.cos(0.5), Math.sin(0.5), 0), nrm0 = V3(0, 0, -1);
-  const lay = fanLayout(5);
+  // folga da mesa medida no maior leque que a mão vai segurar (perf.fanClear: { n, spread }; padrão 5 cartas)
+  const lay = perf.fanClear ? fanLayout(perf.fanClear.n, perf.fanClear.spread) : fanLayout(5);
   const P = (v, g) => v.clone().applyQuaternion(g.q).add(g.p);
   const box = (v, a, b, s) => (v < a ? (a - v) / s : v > b ? (v - b) / s : 0) ** 2;
   const W = { comfort: 1, limit: 40, view: 3, upright: 4, place: 0.5, clear: 4000 };
@@ -83,14 +86,20 @@ export function fanHold(perf) {
     const g = hand.gripNow();
     let c = W.comfort * (comfort(sh, a) + comfort(el, e) + comfort(wr, w)) + W.limit * (oa * oa + oe * oe + ow * ow);
     // faces para os olhos
-    const fc = P(center, g), n = nrm0.clone().applyQuaternion(g.q), toEye = eye.clone().sub(fc).normalize();
+    // (perf.fanFace = ângulo da face acima da horizontal, virada para o corpo: o jogo deixa o leque mais em pé para o
+    // oponente ver os versos; sem ele, a face aponta para os olhos)
+    const fc = P(center, g), n = nrm0.clone().applyQuaternion(g.q);
+    const toEye = perf.fanFace == null ? eye.clone().sub(fc).normalize() : V3(0, Math.sin(perf.fanFace), -Math.cos(perf.fanFace));
     c += W.view * Math.acos(clamp(n.dot(toEye), -1, 1)) ** 2;
     // em pé, abrindo para o meio (−X é a direita do personagem)
     const u = up0.clone().applyQuaternion(g.q);
     c += W.upright * (Math.max(0, 0.6 - u.y) ** 2 + Math.max(0, u.x - 0.05) ** 2 + Math.max(0, -0.4 - u.x) ** 2);
     // lugar: na frente do peito, um pouco à esquerda, acima da mesa (ou na altura do peito sem mesa)
-    const yLo = tb ? tb.top + 0.13 : eye.y - 0.5, yHi = tb ? tb.top + 0.24 : eye.y - 0.3;
-    c += W.place * (box(fc.z, front + 0.17, front + 0.3, 0.03) + box(fc.x, -0.01, 0.1, 0.03) + box(fc.y, yLo, yHi, 0.03));
+    // (perf.fanBox muda a caixa: { y: [acima do tampo], z: [à frente do tronco], x } em m; o jogo baixa o leque
+    // para a câmera do jogador vê-lo)
+    const bx = perf.fanBox ?? FAN_BOX;
+    const yLo = tb ? tb.top + bx.y[0] : eye.y - 0.5, yHi = tb ? tb.top + bx.y[1] : eye.y - 0.3;
+    c += W.place * (box(fc.z, front + bx.z[0], front + bx.z[1], 0.03) + box(fc.x, bx.x[0], bx.x[1], 0.03) + box(fc.y, yLo, yHi, 0.03));
     // folgas: tronco (cotovelo, punho, pinça) e mesa (cotovelo, punho e o canto mais baixo de cada carta)
     const E = J.pos(el.bone), Wp = J.pos(wr.bone);
     // (o antebraço inteiro, amostrado, com a mesma folga que o IK exige — senão o IK escolhe outra postura)
@@ -179,6 +188,56 @@ export function tiltedPlace(p, q, beta) {
   return { p: p.clone().sub(F).applyQuaternion(R).add(F), q: R.multiply(q) };
 }
 
+/**
+ * Varredura nas juntas sem passar pela mesa. Num movimento interpolado nas juntas o giro do cotovelo vai em linha reta
+ * (φ0 → φ1). Com o braço dobrado (logo depois de tirar a carta do leque, a mão perto do peito) o círculo do cotovelo
+ * é grande e, girando cedo, o cotovelo passa rente ao tampo (no jogo: 2 cm abaixo da borda por 2 quadros, levando a
+ * carta para a casa do meio). Simula a varredura e, se o cotovelo ou o antebraço passam a menos de 4,2 cm do tampo
+ * sobre a mesa (a folga do IK), procura, nesta ordem: girar o cotovelo mais tarde (quando o braço já esticou para a
+ * casa), subir mais o caminho, e trazer a postura de chegada para o lado de φ0 (o IK refaz o punho para a mesma
+ * pinça). Devolve { J1, tw: [a, b] (trecho de s em que a postura gira), lift }; sem saída limpa, a de maior folga.
+ */
+function clearSweep(P, s, A, B, J0, J1, T0, T1, { lift = 0.04, up = false, tw = [0, 0.8] } = {}) {
+  const tb = P.ch.stance.table, base = { J1, tw, lift };
+  if (!tb || !J0 || !J1) return base;
+  const other = s === 'L' ? 'R' : 'L';
+  // folga mínima (m) do cotovelo e do antebraço ao tampo, sobre a mesa, ao longo da varredura
+  const clearance = (o) => {
+    let low = Infinity;
+    for (const u of [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]) {
+      const p = pathPoint(A.p, B.p, u, { lift: o.lift, up }), kq = mj(seg(u, 0, 0.8)), kj = mj(seg(u, o.tw[0], o.tw[1]));
+      const q = Q().slerpQuaternions(A.q, B.q, kq);
+      const r = P.poseFor(trunkLerp(T0, T1, mj(seg(u, -0.08, 1.1))), { [s]: { grip: { p, q }, joint: postureLerp(J0, o.J1, kj) } }, { apply: false }).sol[s];
+      if (!r?.E) continue;
+      for (let i = 0; i < 4; i++) {
+        const x = r.E.clone().lerp(r.W, i / 4);
+        if (x.z > tb.edge - 0.03 && Math.abs(x.x) < tb.width / 2) low = Math.min(low, x.y - tb.top);
+      }
+    }
+    return low;
+  };
+  const OK = 0.042;
+  let best = { ...base, low: clearance(base) };
+  if (best.low >= OK) return base;
+  const opts = [];
+  for (const t of [[0.3, 0.95], [0.45, 1]]) opts.push({ J1, tw: t, lift });
+  for (const t of [tw, [0.3, 0.95], [0.45, 1]]) opts.push({ J1, tw: t, lift: lift + 0.04 });
+  const keep = P.eff[s].phi;
+  for (let k = 1; k <= 3; k++) {
+    P.eff[s].phi = J1.phi + ((J0.phi - J1.phi) * k) / 6;
+    const r = P.poseFor(T1, { [s]: { grip: B }, [other]: P.effTarget(other) }, { mode: 'local', apply: false }).sol[s];
+    if (r.err < 3 * D) for (const t of [tw, [0.3, 0.95]]) opts.push({ J1: armPosture(r), tw: t, lift });
+  }
+  P.eff[s].phi = keep;
+  for (const o of opts) {
+    const low = clearance(o);
+    if (low > best.low) best = { ...o, low };
+    if (low >= OK) break;
+  }
+  if (globalThis.__CHAR_DEBUG__) console.warn('varredura', 'φ', Math.round(J0.phi / D), '→', Math.round(J1.phi / D), 'folga', Math.round(clearance(base) * 1000), 'mm →', Math.round(best.low * 1000), 'mm', 'giro em', best.tw.join('–'), 'subida', Math.round(best.lift * 100), 'cm', best.J1 === J1 ? '' : `φ1 ${Math.round(best.J1.phi / D)}`);
+  return best;
+}
+
 /** pose da pinça para a carta numa pose (p, q) com a pegada g */
 export function gripForCard(cardP, cardQ, g) {
   const q = cardQ.clone().multiply(g.q.clone().invert());
@@ -211,101 +270,197 @@ function refan(perf, dur = 0.35) {
 }
 
 /**
- * Joga a carta `index` do leque na casa `slot` da mesa. Pegada escolhida pelo conforto da postura final.
+ * Pose de mostrar a carta ao oponente (espaço de root): na frente do corpo, um pouco para o lado da mão que joga,
+ * acima da mesa. A face fica entre "para cima" (α = 0) e "de pé, virada para o oponente" (α = 90°), com o topo para
+ * longe dele (quem olha lê a carta direito). Mostrar de pé pede virar a mão ~180° em relação a como ela tirou a
+ * carta do leque (a face estava virada para quem segura): cardPlay escolhe α com a pegada — o quanto der.
+ * Devolve também αt, o α em que a face aponta para os olhos do oponente (no jogo, a câmera do jogador).
  */
-export function playCard(perf, { index = null, slot, faceUp = false, readable = 'opponent' } = {}) {
-  const ch = perf.ch, J = ch.J, tb = ch.stance.table, hand = ch.hands.R;
-  if (!tb || !perf.fan?.cards.length) return null;
-  const held = perf.eff.L.held;
-  const k = index ?? Math.floor((held.length - 1) / 2);
-  const item = held[k], card = item.obj;
-  const S = tb.slots[slot];
-  // pose final da carta na casa
-  const yc = V3(0, 0, readable === 'self' ? 1 : -1), zc = V3(0, faceUp ? 1 : -1, 0), xc = V3().crossVectors(yc, zc);
-  const placeQ = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xc, yc, zc));
-  const placeP = V3(S.x, tb.top + CARD_THICK, S.z);
-  // pose da carta no leque agora (espaço de root)
-  const cardNow = () => { const g = ch.hands.L.gripNow(); return { p: item.p.clone().applyQuaternion(g.q).add(g.p), q: g.q.clone().multiply(item.q) }; };
-  // ── escolha da pegada: pontos da mão × conforto ao pegar e ao pousar ──
+export function showCardPose(perf, alpha = null, out = { p: V3(), q: Q() }) {
+  const tb = perf.ch.stance.table;
+  if (tb) out.p.set(-0.06, tb.top + 0.16, tb.edge + 0.2);
+  else out.p.set(-0.06, perf.eyes().y - 0.4, perf.front + 0.32);
+  const to = perf.opponentGaze().sub(out.p), dir = V3(to.x, 0, to.z).normalize();
+  out.at = Math.PI / 2 - Math.atan2(to.y, Math.hypot(to.x, to.z));
+  const a = alpha ?? out.at;
+  const n = V3(0, Math.cos(a), 0).addScaledVector(dir, Math.sin(a));
+  const up = V3(0, Math.sin(a), 0).addScaledVector(dir, -Math.cos(a)), x = V3().crossVectors(up, n);
+  out.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, up, n));
+  return out;
+}
+
+/**
+ * Jogada de uma carta com a mão direita — o caso geral, que o estúdio (playCard, abaixo) e o jogo (rival.js) usam:
+ * alcança a carta onde ela estiver, pega pela borda de cima, tira (do leque), [mostra ao oponente], leva, pousa e
+ * solta (ela cai deitada), e a mão volta ao descanso.
+ *   cardNow()  pose da carta agora ({p, q}, espaço de root) — a mão vai buscá-la ali (ela pode se mexer)
+ *   card       Object3D que a mão passa a mover depois de pegar (filho de ch.props: position/quaternion = root)
+ *   place      {p, q} onde a carta fica deitada na mesa (root), ou null: a carta fica na mão (mostrando) até
+ *              hold() devolver false, e então some da mão (o chamador a esconde) e a mão volta
+ *   show       segundos mostrando a carta (0 = não mostra; sem place, mostra sempre)
+ *   speed      multiplica a velocidade (o jogo acelera); a queda da carta é física e não acelera
+ *   on         eventos: taken (presa na pinça), showing (chegou à pose de mostrar), shown (acabou de mostrar),
+ *              released (abriu a mão), landed (deitou na mesa), done (a mão voltou ao descanso)
+ *   fanItem    item de perf.eff.L.held que sai do leque quando a carta é pega
+ * Devolve { grip, gripPlace } (as pegadas escolhidas) ou null se não há mesa.
+ */
+export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 1, on = {}, hold = () => false, fanItem = null } = {}) {
+  const ch = perf.ch, J = ch.J, tb = ch.stance.table;
+  if (!tb) return null;
+  const T = (d) => d / Math.max(0.05, speed);
+  const showing = !place || show > 0;
+  // a carta está no leque da mão esquerda? Então a esquerda OFERECE a carta: o leque para de seguir o tronco (senão
+  // ele foge quando o tronco gira para alcançá-lo) e vai para a pegada de oferecer (perf.fanPick, referencial do
+  // peito: o leque inclinado para trás, a face para quem segura, que é como a outra mão tira uma carta). A carta é
+  // seguida pela pinça esquerda de verdade (cardLive), não pelo que o chamador diz (o jogo interpola as cartas).
+  const raw0 = cardNow();
+  const gL0 = perf.fan && perf.fanHold ? ch.hands.L.gripNow() : null;
+  const fromFan = !!gL0 && raw0.p.distanceTo(gL0.p) < 0.15;
+  let rel = null, pinG = null;
+  if (fromFan) {
+    const qi = gL0.q.clone().invert();
+    rel = { p: raw0.p.clone().sub(gL0.p).applyQuaternion(qi), q: qi.multiply(raw0.q.clone()) };
+    pinG = perf.fanPick ? perf.fromChest(perf.fanPick) : perf.fanGrip();
+  }
+  const onGrip = (g) => ({ p: rel.p.clone().applyQuaternion(g.q).add(g.p), q: g.q.clone().multiply(rel.q) });
+  const cardLive = fromFan ? () => onGrip(ch.hands.L.gripNow()) : cardNow;
+  const pinW = (w) => { if (fromFan) perf.fanPin = { g: pinG, w }; };
+  const ALPHAS = [90, 60, 40, 20, 0].map((a) => a * D);
+  const shw = showing ? showCardPose(perf) : null;
+  // ── escolha da pegada: pontos da mão × conforto ao pegar, [mostrar] e pousar ──
   // A carta pode girar entre o polegar e o indicador (pivô no eixo da pinça) no caminho — é o que a mão faz para
   // tirar a carta do leque de um jeito e pousá-la de outro. Então a pegada de pegar (ψg) e a de pousar (ψp) são
   // escolhidas em par, com o mesmo lado da face (flip), custo de conforto de cada uma (efeito "end-state comfort",
-  // Rosenbaum 1990) e um custo pelo tamanho do giro na pinça.
+  // Rosenbaum 1990) e um custo pelo tamanho do giro na pinça. Mostrando, o giro acontece antes de mostrar e a
+  // pegada de mostrar é a de pousar.
   const pinch = SHAPES.pinchR ?? SHAPES.pinch;
   const pts = handPointsInGrip(ch, 'R', pinch);
   const all = gripCandidates(pts), minHits = Math.min(...all.map((c) => c.hits));
   const cands = all.filter((c) => c.hits <= minHits + 6);
   if (globalThis.__CHAR_DEBUG__) console.warn('pegadas', pts.length, all.map((c) => `${Math.round(c.psi / D)}/${c.flip}:${c.hits}`).join(' '));
-  const c0 = cardNow();
+  const c0 = fromFan ? onGrip(pinG) : raw0;    // onde a carta vai estar quando a mão chegar
+  pinW(1);                                    // o planejamento vê a mão esquerda já oferecendo
   const t0 = trunkCopy(perf.trunk);
   // tronco que leva a mão até a casa (só a posição conta): as pegadas de pousar são medidas com ele — longe ou do
   // outro lado do corpo o braço sozinho não chega, e comparar pegadas com o tronco parado só compara erros de alcance
-  const sh = J.pos(J.bones.UpperArmR), dir = V3(S.x - sh.x, 0, S.z - sh.z).normalize();
-  const wReach = { p: V3(S.x, tb.top + 0.07, S.z).addScaledVector(dir, -0.08), q: J.handQuat('R', dir.clone().setY(-0.3).normalize(), V3(0.3, -1, 0).normalize()) };
-  const tReach = perf.solveKey({ R: { wrist: wReach, oriWeight: 0.05 }, L: perf.effTarget('L') }, t0).t;
+  let tReach = t0;
+  if (place) {
+    const sh = J.pos(J.bones.UpperArmR), dir = V3(place.p.x - sh.x, 0, place.p.z - sh.z).normalize();
+    const wReach = { p: V3(place.p.x, tb.top + 0.07, place.p.z).addScaledVector(dir, -0.08), q: J.handQuat('R', dir.clone().setY(-0.3).normalize(), V3(0.3, -1, 0).normalize()) };
+    tReach = perf.solveKey({ R: { wrist: wReach, oriWeight: 0.05 }, L: perf.effTarget('L') }, t0).t;
+  }
   // Pousar: ninguém encaixa a carta deitada no ar — a borda da frente encosta na mesa e a carta cai deitada. A carta
   // pode chegar inclinada β (bico para baixo, girando sobre a borda de longe), o que tira do punho a inclinação do
   // antebraço; β entra na escolha junto com a pegada.
   const TILTS = [0, 12 * D, 24 * D, 36 * D];
+  const costOf = (t, g) => perf.poseFor(t, { R: { grip: g }, L: perf.effTarget('L') }, { mode: 'global', samples: 24, apply: false }).sol.R;
   const evs = cands.map((c) => {
-    const gGrasp = gripForCard(c0.p, c0.q, c);
-    const rG = perf.poseFor(t0, { R: { grip: gGrasp }, L: perf.effTarget('L') }, { mode: 'global', samples: 24, apply: false });
-    let bp = null;
-    for (const beta of TILTS) {
-      const pl = tiltedPlace(placeP, placeQ, beta);
-      // a mão não entra na mesa: sobe a soltura o que for preciso para o ponto mais baixo da mão ficar 8 mm acima
-      // do tampo (com o polegar por cima, os outros dedos ficam abaixo da pinça); a carta cai o resto
-      const g0 = gripForCard(pl.p, pl.q, c);
-      let low = Infinity; for (const v of pts) low = Math.min(low, v.clone().applyQuaternion(g0.q).y + g0.p.y);
-      const lift = Math.max(0, tb.top + 0.008 - low);
-      const gPlace = gripForCard(pl.p.clone().add(V3(0, lift + 0.02, 0)), pl.q, c);
-      const rP = perf.poseFor(tReach, { R: { grip: gPlace }, L: perf.effTarget('L') }, { mode: 'global', samples: 24, apply: false });
-      const cp = rP.sol.R.cost + 0.6 * beta * beta + 40 * lift * lift;
-      if (!bp || cp < bp.cp) bp = { cp, beta, lift, ang: rP.sol.R.ang };
+    const rG = costOf(t0, gripForCard(c0.p, c0.q, c));
+    // mostrar: o α (inclinação da face) mais perto de "para os olhos" que a mão alcança com conforto
+    let cs = 0, alpha = null;
+    if (shw) {
+      cs = Infinity;
+      for (const a of ALPHAS) {
+        const sp = showCardPose(perf, Math.min(a, shw.at));
+        const k = costOf(t0, gripForCard(sp.p, sp.q, c)).cost + 3 * (shw.at - Math.min(a, shw.at)) ** 2;
+        if (k < cs) { cs = k; alpha = Math.min(a, shw.at); }
+      }
     }
-    if (globalThis.__CHAR_DEBUG__) console.warn('pegada', Math.round(c.psi / D), c.flip, 'hits', c.hits, 'pegar', rG.sol.R.cost.toFixed(2), fmtA(rG.sol.R.ang), 'pousar', bp.cp.toFixed(2), 'β', Math.round(bp.beta / D), fmtA(bp.ang));
-    return { c, cg: rG.sol.R.cost + 0.04 * c.hits, cp: bp.cp + 0.04 * c.hits, beta: bp.beta, lift: bp.lift };
+    let bp = { cp: 0, beta: 0, lift: 0, ang: null };
+    if (place) {
+      bp = null;
+      for (const beta of TILTS) {
+        const pl = tiltedPlace(place.p, place.q, beta);
+        // a mão não entra na mesa: sobe a soltura o que for preciso para o ponto mais baixo da mão ficar 8 mm acima
+        // do tampo (com o polegar por cima, os outros dedos ficam abaixo da pinça); a carta cai o resto
+        const g0 = gripForCard(pl.p, pl.q, c);
+        let low = Infinity; for (const v of pts) low = Math.min(low, v.clone().applyQuaternion(g0.q).y + g0.p.y);
+        const lift = Math.max(0, tb.top + 0.008 - low);
+        const rP = costOf(tReach, gripForCard(pl.p.clone().add(V3(0, lift + 0.02, 0)), pl.q, c));
+        const cp = rP.cost + 0.6 * beta * beta + 40 * lift * lift;
+        if (!bp || cp < bp.cp) bp = { cp, beta, lift, ang: rP.ang };
+      }
+    }
+    if (globalThis.__CHAR_DEBUG__) console.warn('pegada', Math.round(c.psi / D), c.flip, 'hits', c.hits, 'pegar', rG.cost.toFixed(2), fmtA(rG.ang), 'mostrar', cs.toFixed(2), 'pousar', bp.cp.toFixed(2), 'β', Math.round(bp.beta / D), bp.ang ? fmtA(bp.ang) : '');
+    return { c, cg: rG.cost + 0.04 * c.hits, cp: bp.cp + cs + 0.04 * c.hits, beta: bp.beta, lift: bp.lift, alpha };
   });
   const PIVOT = 0.08; // custo por rad² de giro da carta na pinça
   let best = null;
   for (const a of evs) for (const b of evs) {
     if (a.c.flip !== b.c.flip) continue;
     const cost = a.cg + b.cp + PIVOT * (a.c.psi - b.c.psi) ** 2;
-    if (!best || cost < best.cost) best = { cost, g: a.c, p: b.c, beta: b.beta, lift: b.lift };
+    if (!best || cost < best.cost) best = { cost, g: a.c, p: b.c, beta: b.beta, lift: b.lift, alpha: b.alpha };
   }
-  if (globalThis.__CHAR_DEBUG__) console.warn('escolha', 'pegar ψ', Math.round(best.g.psi / D), 'pousar ψ', Math.round(best.p.psi / D), 'β', Math.round(best.beta / D), 'soltura +', (best.lift * 100).toFixed(1), 'cm', 'flip', best.g.flip, 'custo', best.cost.toFixed(2));
+  if (globalThis.__CHAR_DEBUG__) console.warn('escolha', 'pegar ψ', Math.round(best.g.psi / D), 'pousar ψ', Math.round(best.p.psi / D), 'β', Math.round(best.beta / D), 'soltura +', (best.lift * 100).toFixed(1), 'cm', 'flip', best.g.flip, 'α', best.alpha == null ? '-' : Math.round(best.alpha / D), 'custo', best.cost.toFixed(2));
+  pinW(0);
   perf.render(); // devolve o corpo à pose do quadro
-  const grip = best.g, gripP = best.p, release = tiltedPlace(placeP, placeQ, best.beta);
-  release.p.y += best.lift;
-  const graspPose = () => gripForCard(cardNow().p, cardNow().q, grip);
-  // ── quadros-chave ──
+  const grip = best.g, gripP = best.p;
+  const graspPose = (k = cardLive()) => gripForCard(k.p, k.q, grip);
   // pré-pegada: a pinça `d` acima da borda de cima da carta, ao longo dela
-  const pre = (pose, d) => ({ p: pose.p.clone().addScaledVector(V3(0, 1, 0).applyQuaternion(cardNow().q), d), q: pose.q.clone() });
-  const placeGrip = gripForCard(release.p, release.q, gripP);
-  const hoverGrip = { p: placeGrip.p.clone().add(V3(0, 0.07, 0)), q: placeGrip.q.clone() };
+  const pre = (pose, d, k = cardLive()) => ({ p: pose.p.clone().addScaledVector(V3(0, 1, 0).applyQuaternion(k.q), d), q: pose.q.clone() });
+  const release = place ? tiltedPlace(place.p, place.q, best.beta) : null;
+  if (release) release.p.y += best.lift;
+  const placeGrip = release ? gripForCard(release.p, release.q, gripP) : null;
+  const hoverGrip = placeGrip ? { p: placeGrip.p.clone().add(V3(0, 0.07, 0)), q: placeGrip.q.clone() } : null;
+  const shwB = shw ? showCardPose(perf, best.alpha) : null;
+  const showGrip = shwB ? gripForCard(shwB.p, shwB.q, gripP) : null;
   const moves = [];
   const e = perf.eff.R;
-  // 1. alcance até acima da borda da carta (abrindo a mão)
-  moves.push({
-    dur: 0.62, look: () => cardNow().p,
+  /** gira a carta presa em volta do eixo da pinça: de onde ela está até a pegada gp (ψ) */
+  const pivotStart = (m) => { const h = e.held[0]; m.h0 = { p: h.p.clone(), q: h.q.clone() }; m.dpsi = gripP.psi - grip.psi; };
+  const pivotFrame = (m, u) => { const r = Q().setFromAxisAngle(V3(0, 0, 1), m.dpsi * u), h = e.held[0]; h.p.copy(m.h0.p).applyQuaternion(r); h.q.copy(r).multiply(m.h0.q); };
+  /** a mão vai até um quadro-chave da pinça: caminho em mínimo solavanco, giro pelas juntas, tronco do quadro-chave */
+  const goTo = (dur, target, { lift = 0.04, look = null, pivot = false, up = false, done = null, unpin = false } = {}) => ({
+    dur,
     start(P) {
-      this.A = ch.hands.R.gripNow(); this.T0 = trunkCopy(P.trunk); this.S0 = shapeCopy(e.shape);
-      const g = graspPose(), B = pre(g, 0.05);
-      const k = P.solveKey({ R: { grip: B }, L: P.effTarget('L') }, P.trunk); this.T1 = k.t;
-      this.J0 = armPosture(e.sol); this.J1 = armPosture(k.sol.R);
-      e.mode = 'grip'; P.gaze.p.copy(cardNow().p);
+      // parte da pinça de verdade (o IK pode ter ficado aquém do comando): sem salto no primeiro quadro
+      this.A = ch.hands.R.gripNow(); e.p.copy(this.A.p); e.q.copy(this.A.q); this.T0 = trunkCopy(P.trunk);
+      const key = P.solveKey({ R: { grip: target }, L: P.effTarget('L') }, P.trunk);
+      this.T1 = key.t;
+      // a mão gira no caminho pelas juntas: da postura de agora (giro do cotovelo, punho) até a do quadro-chave
+      this.J0 = armPosture(e.sol); this.J1 = armPosture(key.sol.R);
+      const sw = clearSweep(P, 'R', this.A, target, this.J0, this.J1, this.T0, this.T1, { lift, up });
+      this.J1 = sw.J1; this.tw = sw.tw; this.lift = sw.lift;
+      if (look === 'opponent') P.opponentGaze(P.gaze.p); else if (look) P.gaze.p.copy(look);
+      if (pivot) pivotStart(this);
     },
     frame(P, s) {
+      pathPoint(this.A.p, target.p, s, { lift: this.lift, up }, e.p);
+      const u = mj(seg(s, 0.0, 0.8));
+      e.q.slerpQuaternions(this.A.q, target.q, u); // palpite (a orientação de verdade vem das juntas)
+      if (this.J0 && this.J1) e.joint = postureLerp(this.J0, this.J1, mj(seg(s, this.tw[0], this.tw[1])), e.joint ?? undefined);
+      trunkLerp(this.T0, this.T1, mj(seg(s, -0.08, 1.1)), P.trunk);
+      if (pivot) pivotFrame(this, mj(seg(s, 0.1, 0.75)));
+      if (unpin) pinW(1 - mj(seg(s, 0, 0.7)));           // o leque volta a seguir o tronco (para o descanso)
+    },
+    end(P) { if (unpin && fromFan) P.fanPin = null; done?.(P); },
+  });
+  // 1. alcance até acima da borda da carta (abrindo a mão)
+  moves.push({
+    dur: T(0.62), look: () => cardLive().p,
+    start(P) {
+      this.A = ch.hands.R.gripNow(); this.T0 = trunkCopy(P.trunk); this.S0 = shapeCopy(e.shape);
+      // quadro-chave com a carta onde a mão esquerda vai oferecê-la
+      pinW(1);
+      const B1 = pre(graspPose(c0), 0.05, c0);
+      const k = P.solveKey({ R: { grip: B1 }, L: P.effTarget('L') }, P.trunk); this.T1 = k.t;
+      pinW(0);
+      this.J0 = armPosture(e.sol); this.J1 = armPosture(k.sol.R);
+      e.mode = 'grip'; P.gaze.p.copy(c0.p);
+    },
+    frame(P, s) {
+      pinW(mj(seg(s, 0, 0.6)));                                                 // a esquerda oferece a carta
       const g = graspPose(), B = pre(g, 0.05), u = mj(seg(s, 0.2, 0.8));      // gira depois de sair da mesa
       pathPoint(this.A.p, B.p, s, { lift: 0.03, up: true, down: true }, e.p); e.q.slerpQuaternions(this.A.q, B.q, u);
       if (this.J0 && this.J1) e.joint = postureLerp(this.J0, this.J1, u, e.joint ?? undefined);
       e.shape = s < 0.65 ? shapeLerp(this.S0, SHAPES.open, mj(s / 0.65)) : shapeLerp(SHAPES.open, SHAPES.open, 0);
       trunkLerp(this.T0, this.T1, mj(seg(s, -0.08, 1.1)), P.trunk);
+      P.gaze.p.copy(cardLive().p);
     },
   });
   // 2. desce até a borda e fecha a pinça
   moves.push({
-    dur: 0.24,
+    dur: T(0.24),
     start(P) { this.A = ch.hands.R.gripNow(); },
     frame(P, s) {
       const g = graspPose(); e.p.lerpVectors(this.A.p, g.p, mj(s)); e.q.slerpQuaternions(this.A.q, g.q, mj(s));
@@ -314,79 +469,118 @@ export function playCard(perf, { index = null, slot, faceUp = false, readable = 
     end(P) {
       // prende a carta na pinça direita na pose em que ela está (sem salto) e tira do leque
       P.render();
+      const k = cardLive(); card.position.copy(k.p); card.quaternion.copy(k.q);
       const gR = ch.hands.R.gripNow(), qi = gR.q.clone().invert();
-      e.held = [{ obj: card, p: card.position.clone().sub(gR.p).applyQuaternion(qi), q: qi.multiply(card.quaternion) }];
-      const i = held.indexOf(item); if (i >= 0) held.splice(i, 1);
-      P.fan.cards = held.map((h) => h.obj);
+      e.held = [{ obj: card, p: card.position.clone().sub(gR.p).applyQuaternion(qi), q: qi.multiply(card.quaternion.clone()) }];
+      if (globalThis.__CHAR_DEBUG__) console.warn('pegou', 'erro da pinça', (e.held[0].p.distanceTo(grip.p) * 100).toFixed(1), 'cm', Math.round(2 * Math.acos(Math.min(1, Math.abs(e.held[0].q.dot(grip.q)))) / D), '°');
+      const L = P.eff.L.held;
+      if (fanItem && L) { const i = L.indexOf(fanItem); if (i >= 0) L.splice(i, 1); if (P.fan) P.fan.cards = L.map((h) => h.obj); }
+      on.taken?.();
     },
   });
   // 3. puxa a carta para fora do leque, ao longo dela
   moves.push({
-    dur: 0.26,
-    start(P) { this.A = { p: e.p.clone(), q: e.q.clone() }; this.up = V3(0, 1, 0).applyQuaternion(e.held[0].obj.quaternion).multiplyScalar(0.075); this.rf = refan(P); },
-    frame(P, s) { e.p.copy(this.A.p).addScaledVector(this.up, mj(s)); this.rf?.frame(P, s); },
-  });
-  // 4. leva até acima da casa (o olhar vai antes para a casa; o tronco se ajusta)
-  moves.push({
-    dur: 0.85,
+    dur: T(0.26),
     start(P) {
-      this.A = { p: e.p.clone(), q: e.q.clone() }; this.T0 = trunkCopy(P.trunk);
-      const key = P.solveKey({ R: { grip: hoverGrip }, L: P.effTarget('L') }, P.trunk);
-      this.T1 = key.t;
-      // a mão gira no caminho pelas juntas: da postura de agora (giro do cotovelo, punho) até a do quadro-chave
-      this.J0 = armPosture(e.sol); this.J1 = armPosture(key.sol.R);
-      P.gaze.p.copy(placeP);
-      // a carta gira na pinça de ψg para ψp (em volta do eixo z da pinça), começando a pose que ela tem agora
-      const h = e.held[0]; this.h0 = { p: h.p.clone(), q: h.q.clone() }; this.dpsi = gripP.psi - grip.psi;
+      this.A = ch.hands.R.gripNow(); e.q.copy(this.A.q);
+      this.up = V3(0, 1, 0).applyQuaternion(e.held[0].obj.quaternion).multiplyScalar(0.075); this.rf = fanItem ? refan(P, T(0.35)) : null;
+      // se a pinça pegou a carta um pouco fora do planejado, ela assenta na pegada planejada enquanto sai do leque
+      // (as pegadas de mostrar e pousar contam com ela)
+      const h = e.held[0]; this.h0 = { p: h.p.clone(), q: h.q.clone() };
     },
     frame(P, s) {
-      pathPoint(this.A.p, hoverGrip.p, s, { lift: 0.04 }, e.p);
-      const u = mj(seg(s, 0.0, 0.8));
-      e.q.slerpQuaternions(this.A.q, hoverGrip.q, u); // palpite (a orientação de verdade vem das juntas)
-      if (this.J0 && this.J1) e.joint = postureLerp(this.J0, this.J1, u, e.joint ?? undefined);
-      trunkLerp(this.T0, this.T1, mj(seg(s, -0.08, 1.1)), P.trunk);
-      const r = Q().setFromAxisAngle(V3(0, 0, 1), this.dpsi * mj(seg(s, 0.1, 0.75))), h = e.held[0];
-      h.p.copy(this.h0.p).applyQuaternion(r); h.q.copy(r).multiply(this.h0.q);
+      e.p.copy(this.A.p).addScaledVector(this.up, mj(s)); this.rf?.frame(P, s);
+      const h = e.held[0], u = mj(s); h.p.lerpVectors(this.h0.p, grip.p, u); h.q.slerpQuaternions(this.h0.q, grip.q, u);
     },
   });
-  // 5. pousa (desacelerando)
-  moves.push({
-    dur: 0.32,
-    start(P) { this.A = ch.hands.R.gripNow(); e.p.copy(this.A.p); e.q.copy(this.A.q); this.T0 = trunkCopy(P.trunk); this.T1 = P.solveKey({ R: { grip: placeGrip }, L: P.effTarget('L') }, P.trunk, { moveCost: 4 }).t; },
-    frame(P, s) {
-      const u = 1 - (1 - s) ** 2.2; // desaceleração longa no fim
-      e.p.lerpVectors(this.A.p, placeGrip.p, mj(u)); e.q.slerpQuaternions(this.A.q, placeGrip.q, mj(u));
-      trunkLerp(this.T0, this.T1, mj(s), P.trunk);
-    },
-  });
-  // 6. solta: abre a mão; a carta cai (gravidade) com o bico na frente e deita na casa girando sobre a borda de longe
-  const fallT = Math.sqrt(2 * Math.max(0.004, best.lift + 0.004) / 9.81), flopT = 0.07 + 0.12 * best.beta;
-  moves.push({
-    dur: Math.max(0.16, 0.04 + fallT + flopT),
-    start(P) {
-      P.render();
-      e.held = null; this.p0 = card.position.clone(); this.q0 = card.quaternion.clone(); this.t = 0;
-      this.land = tiltedPlace(placeP, placeQ, best.beta);            // a carta encosta a borda de longe na mesa
-    },
-    frame(P, s) {
-      // solta abrindo só o necessário e subindo junto (abrir a mão estica os dedos para baixo)
-      e.shape = shapeLerp(pinch, SHAPES.open, 0.6 * mj(seg(s, 0, 0.7))); e.p.y = placeGrip.p.y + 0.03 * mj(seg(s, 0, 0.8));
-      const tt = s * this.dur - 0.03;                                   // os dedos abrem um instante antes
-      if (tt <= 0) return;
-      if (tt < fallT) {                                                 // queda livre até encostar
-        const u = (tt / fallT) ** 2;
-        card.position.lerpVectors(this.p0, this.land.p, u); card.quaternion.slerpQuaternions(this.q0, this.land.q, u);
-      } else {                                                          // deita sobre a borda (acelerando)
-        const u = Math.min(1, (tt - fallT) / flopT) ** 2;
-        card.position.lerpVectors(this.land.p, placeP, u); card.quaternion.slerpQuaternions(this.land.q, placeQ, u);
-      }
-    },
-    end() { card.position.copy(placeP); card.quaternion.copy(placeQ); },
-  });
-  // 7. volta ao descanso
-  moves.push(restMove(perf, 'R', 0.55, { lift: 0.05, look: 'opponent' }));
+  if (shw) {
+    // 4. vira a carta para o oponente (a carta gira na pinça para a pegada de pousar no caminho); o olhar vai para ele
+    moves.push(goTo(T(0.55), showGrip, { lift: 0.03, look: 'opponent', pivot: true, unpin: true, done: () => on.showing?.() }));
+    // 5. mostra (parada, com um leve assentar)
+    moves.push({
+      dur: T(Math.max(0.08, show)),
+      start() { this.A = e.p.clone(); },
+      frame(P, s) { e.p.copy(this.A).add(V3(0, 0.008 * Math.sin(Math.PI * Math.min(1, s * 1.4)), 0)); },
+      end() { on.shown?.(); },
+    });
+    // sem casa: segura mostrando até o chamador liberar (o jogo dissolve a carta na mão)
+    if (!place) moves.push({ dur: T(0.1), until: () => !hold() });
+  }
+  if (place) {
+    // 6. leva até acima da casa (o olhar vai antes para a casa; o tronco se ajusta)
+    moves.push(goTo(T(shw ? 0.6 : 0.85), hoverGrip, { lift: shw ? 0.02 : 0.04, look: place.p, pivot: !shw, unpin: !shw }));
+    // 7. pousa (desacelerando)
+    moves.push({
+      dur: T(0.32),
+      start(P) { this.A = ch.hands.R.gripNow(); e.p.copy(this.A.p); e.q.copy(this.A.q); this.T0 = trunkCopy(P.trunk); this.T1 = P.solveKey({ R: { grip: placeGrip }, L: P.effTarget('L') }, P.trunk, { moveCost: 4 }).t; },
+      frame(P, s) {
+        const u = 1 - (1 - s) ** 2.2; // desaceleração longa no fim
+        e.p.lerpVectors(this.A.p, placeGrip.p, mj(u)); e.q.slerpQuaternions(this.A.q, placeGrip.q, mj(u));
+        trunkLerp(this.T0, this.T1, mj(s), P.trunk);
+      },
+    });
+    // 8. solta: abre a mão; a carta cai (gravidade) com o bico na frente e deita na casa girando sobre a borda de
+    // longe. A queda tem o tempo da física (não acelera com o jogo); a mão abre no ritmo do jogo.
+    const fallT = Math.sqrt(2 * Math.max(0.004, best.lift + 0.004) / 9.81), flopT = 0.07 + 0.12 * best.beta;
+    const open = T(0.12);
+    moves.push({
+      dur: Math.max(0.16 / Math.max(1, speed), 0.04 + fallT + flopT),
+      start(P) {
+        P.render();
+        e.held = null; this.p0 = card.position.clone(); this.q0 = card.quaternion.clone();
+        this.land = tiltedPlace(place.p, place.q, best.beta);            // a carta encosta a borda de longe na mesa
+        on.released?.();
+      },
+      frame(P, s) {
+        // solta abrindo só o necessário e subindo junto (abrir a mão estica os dedos para baixo)
+        const tt = s * this.dur, so = clamp(tt / open, 0, 1);
+        e.shape = shapeLerp(pinch, SHAPES.open, 0.6 * mj(so)); e.p.y = placeGrip.p.y + 0.03 * mj(clamp(tt / (open * 1.15), 0, 1));
+        const tf = tt - 0.03;                                             // os dedos abrem um instante antes
+        if (tf <= 0) return;
+        if (tf < fallT) {                                                 // queda livre até encostar
+          const u = (tf / fallT) ** 2;
+          card.position.lerpVectors(this.p0, this.land.p, u); card.quaternion.slerpQuaternions(this.q0, this.land.q, u);
+        } else {                                                          // deita sobre a borda (acelerando)
+          const u = Math.min(1, (tf - fallT) / flopT) ** 2;
+          card.position.lerpVectors(this.land.p, place.p, u); card.quaternion.slerpQuaternions(this.land.q, place.q, u);
+        }
+      },
+      end() { card.position.copy(place.p); card.quaternion.copy(place.q); on.landed?.(); },
+    });
+  } else {
+    // sem casa: a carta some da mão (o jogo a dissolve); a mão solta o que não há mais
+    moves.push({
+      dur: T(0.14),
+      start() { e.held = null; on.released?.(); },
+      frame(P, s) { e.shape = shapeLerp(pinch, SHAPES.open, 0.5 * mj(s)); },
+      end() { on.landed?.(); },
+    });
+  }
+  // 9. volta ao descanso
+  const back = restMove(perf, 'R', T(0.55), { lift: 0.05, look: 'opponent' });
+  const backEnd = back.end;
+  back.end = function (P) { backEnd.call(this, P); on.done?.(); };
+  moves.push(back);
   for (const m of moves) perf.push(m);
   return { grip, gripPlace: gripP };
+}
+
+/**
+ * Estúdio: joga a carta `index` do leque na casa `slot` da mesa (pegada escolhida pelo conforto da postura final).
+ * show > 0: mostra a carta ao oponente antes de pousar.
+ */
+export function playCard(perf, { index = null, slot, faceUp = false, readable = 'opponent', show = 0, speed = 1, on = {} } = {}) {
+  const ch = perf.ch, tb = ch.stance.table;
+  if (!tb || !perf.fan?.cards.length) return null;
+  const held = perf.eff.L.held;
+  const k = index ?? Math.floor((held.length - 1) / 2);
+  const item = held[k], S = tb.slots[slot];
+  // pose final da carta na casa
+  const yc = V3(0, 0, readable === 'self' ? 1 : -1), zc = V3(0, faceUp ? 1 : -1, 0), xc = V3().crossVectors(yc, zc);
+  const place = { p: V3(S.x, tb.top + CARD_THICK, S.z), q: Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xc, yc, zc)) };
+  // pose da carta no leque agora (espaço de root)
+  const cardNow = () => { const g = ch.hands.L.gripNow(); return { p: item.p.clone().applyQuaternion(g.q).add(g.p), q: g.q.clone().multiply(item.q) }; };
+  return cardPlay(perf, { cardNow, card: item.obj, place, show, speed, on, fanItem: item });
 }
 
 /** volta uma mão ao descanso (punho), com o tronco voltando ao neutro */
@@ -408,7 +602,7 @@ export function restMove(perf, s, dur = 0.5, { lift = 0.03, look = null } = {}) 
       this.J1 = armPosture(r.sol[s]);
       this.shape = this.fan ? (SHAPES.pinchL ?? SHAPES.pinch) : SHAPES.relax;
       e.mode = this.fan ? 'grip' : 'wrist';
-      if (look === 'opponent') P.gaze.p.set(0, P.eyes().y, 2.0);
+      if (look === 'opponent') P.opponentGaze(P.gaze.p);
     },
     frame(P, s2) {
       const B = this.fan ? P.fanGrip() : P.restTarget(s).wrist, u = mj(seg(s2, 0.15, 0.75)); // gira no ar: sai da mesa, gira, desce

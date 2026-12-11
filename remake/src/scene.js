@@ -10,6 +10,7 @@ import { TABLE, LAYOUT, CARD } from './textures.js';
 import { model } from './assets.js';
 import { T } from './theme.js';
 import { createRival, RIVAL_LOOKS } from './characters.js';
+import { createRival2 } from './rival.js';
 
 export { RIVAL_LOOKS };
 
@@ -27,7 +28,7 @@ function tune(o, fn) { o.traverse((c) => { if (c.isMesh) (Array.isArray(c.materi
 
 // ───────── o Rival ─────────
 // O corpo, o rig e as cabeças ficam em characters.js. Aqui: o crachá com o nome da empresa rival e a troca de look.
-function buildRival(R) {
+function buildRival(R, which = 'novo') {
   // crachá com o nome da empresa rival (uma textura só, usada por todos os looks)
   const bc = document.createElement('canvas'); bc.width = 96; bc.height = 128;
   const badgeTex = new THREE.CanvasTexture(bc); badgeTex.colorSpace = THREE.SRGBColorSpace;
@@ -41,9 +42,10 @@ function buildRival(R) {
     badgeTex.needsUpdate = true;
   };
   R.setBadge('—');
-  // em pé atrás da mesa, do lado de lá; bem maior que a mesa (o rival se debruça sobre ela)
-  const opts = { place: { position: [0, -9.0, -(TABLE.d / 2 + 1.55)], scale: 7.0 }, table: { top: 0, edge: -TABLE.d / 2 }, badgeMat: R.badgeMat };
-  const make = (look) => createRival(R.scene, look, opts);
+  // do lado de lá da mesa, escala 7 (um metro do personagem = 7 unidades). O novo (rival.js) fica sentado numa
+  // cadeira alta; o antigo (characters.js) fica em pé, debruçado sobre a mesa (laboratório: charlab.js)
+  const opts = { place: { position: [0, -9.0, -(TABLE.d / 2 + 1.55)], scale: 7.0, floor: FLOOR }, table: { top: 0, edge: -TABLE.d / 2 }, badgeMat: R.badgeMat };
+  const make = (look) => (which === 'antigo' ? createRival : createRival2)(R.scene, look, opts);
   const cache = new Map();
   /** troca o rival da mesa (monta na primeira vez e guarda) */
   R.setRivalLook = (key) => {
@@ -93,7 +95,8 @@ function roomBuckshot(R) {
   shaft.position.y = -1.9 - 3.8; shaft.layers.set(LAYER.FX); pivot.add(shaft);
   return { pivot, lampY: -1.85, bulb };
 }
-export function buildScene() {
+/** @param {{ rival?: 'novo'|'antigo' }} [opts] rival: personagem novo (padrão) ou o antigo; ?rival=antigo na URL também */
+export function buildScene(opts = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(T.bg);
   scene.fog = new THREE.FogExp2(T.fog[0], T.fog[1]);
@@ -174,7 +177,7 @@ export function buildScene() {
   });
 
   const dust = dustMotes(260, [0, 5.6, 0.3], [1.0, 0.86, 0.6]); scene.add(dust); R.dust = dust;
-  buildRival(R);
+  buildRival(R, opts.rival ?? (new URLSearchParams(location.search).get('rival') === 'antigo' ? 'antigo' : 'novo'));
   scene.traverse((o) => { if (o.isLight) o.layers.enableAll(); });
   void LAYER;
   return R;
