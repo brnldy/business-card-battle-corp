@@ -38,6 +38,27 @@ O rival agora **segura as cartas e joga com a mão**: o leque fica na mão esque
 - **O cotovelo não salta:** quando a folga do braço deixa de pedir o giro do cotovelo (por exemplo, no primeiro quadro em que a mão sai do descanso), ele volta aos poucos (`SWIVEL_RATE`, 1,5 rad/s) em vez de cair ~0,2 num quadro; e a folga do cotovelo sobre o tampo subiu para 0,37 (dobrado, a ponta dele desce até ~0,36 abaixo da junta). Medido quadro a quadro nos 3 corpos, em todas as casas, virada e efeito que some: o pior ponto do braço fica a 0,006 abaixo do tampo (antes 0,023), punho e dedos sempre acima.
 - **Laboratório com relógio manual:** `__LAB__.advance(segundos)` avança a simulação em passos fixos (para fotos quadro a quadro exatas; o render por software atrasa o relógio da tela) e `__LAB__.realtime()` volta ao relógio da tela.
 
+#### Personagens reconstruídos fora do jogo (11/12/2026, quarta rodada)
+Os personagens agora são montados do zero em **`remake/src/chars/`**, longe da mesa do jogo, e conferidos no **estúdio**: `http://localhost:5178/dist/estudio.html` (só no build de desenvolvimento). Especificação, medições e fontes em **`docs/PERSONAGENS.md`**.
+- **Corpo:**
+  - proporções do braço refeitas no bind (o braço do arquivo tinha metade do comprimento humano e a mão era grande demais);
+  - ossos de torção no antebraço;
+  - cápsulas de colisão medidas na malha.
+- **Articulações e IK:**
+  - articulações anatômicas com amplitudes e faixas de conforto de fonte (AAOS, Palmer, Ryu, Morrey);
+  - braço por IK analítico com o giro do cotovelo escolhido por conforto;
+  - tronco otimizado por sinergias, com custo de esforço.
+- **Sentado por padrão:** cadeira e pernas por IK, tampo na altura do cotovelo.
+- **Leque:** a postura do braço sai de uma busca direta nas juntas e acompanha o peito.
+- **Jogada:**
+  - a pegada de pegar e a de pousar são escolhidas em par (a carta gira na pinça no caminho);
+  - a carta chega inclinada, é solta acima do tampo e cai deitando;
+  - durante os movimentos, o giro do cotovelo e o punho são interpolados nas juntas, sem saltos.
+- **Medido nas 10 casas:**
+  - nenhum vértice da mão nem canto da carta abaixo do tampo;
+  - extensão máxima do punho de 36° (antes chegava a 57°).
+- **Não integrado ainda:** `characters.js`, `duel.js` e `scene.js` estão como antes. Pendências em `docs/PERSONAGENS.md` §9.
+
 ### Arquivo de decks refeito (27/11/2026)
 A tela "Decks e coleção" (`remake/src/lobbyui.js`, seção *arquivo*; estilos em `lobby.css`) virou três telas:
 - **Meus decks:** os até 6 decks lado a lado, como pastas, cada uma com 3 cartas de capa, contagem, criaturas/efeitos e se está pronto. O deck do duelo tem a aba ★. Ações por pasta: Editar, Usar no duelo, Duplicar, Apagar. A pasta vazia cria deck **em branco** ou **montado automático**.
