@@ -67,6 +67,7 @@ export class Duel {
     this.tracker = newTracker(state, ME); track(this.tracker, events, state);
     const look = save.get().cosmetics; this.myBack = backTexture(look.back, look.logo);
     { const m = this.R.decks[ME].material[2]; m.map = this.myBack; m.emissiveMap = this.myBack; m.needsUpdate = true; }
+    this.seed = seed; // protocolo da partida (devtools: copiar estado)
     this.state = state; this.legal = []; this.sel = null; this.over = false; this.closed = false; this.started = false; this.active = true; this.busy = true;
     this.caixaShown = [RULES.STARTING_CAIXA, RULES.STARTING_CAIXA];
     this.deckShown = [RULES.DECK_SIZE, RULES.DECK_SIZE];
@@ -127,7 +128,7 @@ export class Duel {
     wait(780 / sp).then(() => {
       this.thinking = false;
       if (!this.active || this.state.phase === 'over' || this.state.active !== OP) { this.busy = false; return; }
-      const a = this.training ? aiWeak(this.state) : this.plan ? chooseWithProfile(this.state, this.plan.ai) : aiChoose(this.state);
+      const a = this.devRival?.(this.state) ?? (this.training ? aiWeak(this.state) : this.plan ? chooseWithProfile(this.state, this.plan.ai) : aiChoose(this.state)); // devRival: devtools troca a IA do rival
       this.busy = false;
       this.oppNod = 1;
       this.apply(a);

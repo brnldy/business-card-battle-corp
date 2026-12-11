@@ -17,6 +17,8 @@ import { CARDS, RIVALS } from './cards.js';
 import { aiChoose } from './engine.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { T } from './theme.js';
+import { initDevtools } from './devtools.js';
+import { activeDeckValid } from '../../src/meta/meta.ts';
 
 document.body.classList.add('theme-buckshot');
 {
@@ -68,6 +70,16 @@ async function boot() {
     quit: () => (duel.over ? fade(toLobby) : ui.confirm('Abandonar a partida?', duel.training ? 'O treino acaba aqui. Não vale nada mesmo.' : 'A partida conta como derrota e o rival fica com o investimento.', 'Abandonar', () => { duel.forfeit(); fade(toLobby); }, 'Continuar jogando', { tone: duel.training ? '' : 'danger', kind: duel.training ? 'Treino' : 'Partida' })),
     quit2: () => fade(toLobby),
   });
+  // painel de testes (lingueta DEV na borda esquerda, ou F2): ver src/devtools.js. Antes do atalho que pula a abertura, para o F2 chegar nele
+  initDevtools({
+    duel, save, mode: () => mode, panel: () => lobbyUi?.panel ?? null,
+    go: {
+      menu: () => fade(() => toMenu()),
+      lobby: () => fade(toLobby),
+      duel: () => devDuel(false),
+      training: () => devDuel(true),
+    },
+  });
   // abertura do menu: qualquer clique ou tecla pula a animação e mostra tudo no lugar (e não vale como escolha)
   const skip = (e) => { if (mode === 'menu' && street.introOn) { street.skipIntro(); ui.menuStage('show'); unlock(); e.preventDefault(); e.stopImmediatePropagation(); } };
   window.addEventListener('pointerdown', skip, true); window.addEventListener('keydown', skip, true);
@@ -88,6 +100,12 @@ function keepMenu() { ui.onModalClose = () => { if (mode === 'menu') ui.mainMenu
 // registro da empresa (nome); `onName` decide onde gravar (slot novo ou o slot carregado sem nome)
 function askName(onName = (name) => save.rename(name)) {
   ui.mainMenu(false); ui.nameEntry((name) => { onName(name); fade(toLobby); }); keepMenu();
+}
+// devtools: duelo direto de qualquer tela (o deck ativo precisa ser válido, como no lobby)
+function devDuel(training) {
+  if (!activeDeckValid(save.get())) return 'O deck ativo é inválido. Arrume no arquivo ou use Cartas → Todas ×3.';
+  fade(() => startDuel(training));
+  return null;
 }
 function fade(fn) {
   const f = document.getElementById('fade');

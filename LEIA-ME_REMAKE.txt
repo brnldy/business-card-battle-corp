@@ -23,6 +23,11 @@ COMO JOGAR (resumo)
 - Configurações: trilha (original/gerada), efeitos (gravados/gerados), imagem (nítida/retrô/pixelada — as cartas ficam sempre nítidas), tamanho da interface,
   velocidade das animações, tremor/clarões e dicas para iniciantes.
 
+DEVTOOLS (PARA TESTAR)
+A lingueta DEV na borda esquerda (ou F2) abre um painel de testes: ir direto ao lobby ou ao duelo, vencer/perder na hora,
+pôr cartas na mão ou na mesa, IA jogando por você, rival que só passa a vez, PATRIMÔNIO, campanha, metas, salvar o save em arquivo e mais.
+O que muda no progresso fica gravado na gaveta em uso.
+
 ARQUIVOS
 - BusinessCardBattleCorp_REMAKE.html ..... versão intermediária antiga do remake (pode apagar).
 - remake/ ................................ código-fonte (three.js + esbuild).
