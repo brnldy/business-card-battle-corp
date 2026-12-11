@@ -1,8 +1,12 @@
 // Personagens: os corpos de terno da Quaternius (CC0: Business Man e Formal Woman, mesmo esqueleto de 62 ossos)
 // com um rig por cima, pronto para pose e animação:
 //  - pose de base vinda das animações do próprio arquivo (Idle, Wave, Death…), por um AnimationMixer;
-//  - IK de dois ossos que respeita a dobra do cotovelo: o braço dobra só no plano dele, sem torcer o osso;
-//  - mão orientada (direção dos dedos e da palma) e dedos que fecham;
+//  - braço por IK de dois ossos com a dobra do cotovelo no plano certo; a torção da mão se divide entre antebraço e
+//    punho (como no corpo: quem gira é o antebraço) e o punho tem limite, então a mão nunca "quebra";
+//  - dedos pelas juntas de verdade: o osso 1 de cada dedo é o metacarpo (fica dentro da palma), e os dedos dobram nos
+//    ossos 2, 3 e 4 (base, meio e ponta); o polegar tem base (2 eixos), meio e ponta;
+//  - "socket" de pinça em cada mão: o ponto entre a polpa do polegar e o lado do indicador onde uma carta fica presa.
+//    O polegar da pinça é resolvido numericamente para encostar no indicador, e o socket é medido na mão já posada;
 //  - tudo com peso, para misturar com a animação (ex.: numa cutscene, tirar as mãos da mesa e acenar).
 // Os eixos de cada osso saem da pose de bind (T-pose) gravada no arquivo, então o mesmo código serve aos dois
 // corpos e aos dois lados (o lado direito é o espelho do esquerdo, com os eixos locais invertidos).
@@ -11,24 +15,70 @@ import { model, clips } from './assets.js';
 import { timeUniform } from './gfx.js';
 import * as GR from './grime.js';
 import { T } from './theme.js';
+import { CARD } from './textures.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const Q = () => new THREE.Quaternion();
 // no espaço do modelo o personagem olha para +Z, com +Y para cima e o lado esquerdo dele em +X
 const FWD = V3(0, 0, 1), UP = V3(0, 1, 0), DOWN = V3(0, -1, 0);
 const SIDES = ['L', 'R'];
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
-const THUMB_SPREAD = [1, 0.35, 0.2]; // quanto do giro do polegar cai em cada falange (a base leva quase tudo)
+const TWIST = 0.6;         // quanto da torção da mão (em torno do antebraço) o antebraço leva; o resto fica no punho
+const WRIST_SWING = 1.25;  // o quanto o punho dobra, no máximo (radianos)
+const WRIST_TWIST = 0.7;   // e o quanto de torção sobra para ele, no máximo
+const POLE_ALT = V3(0, -1, -0.4).normalize(); // cotovelo para baixo e para trás (o corpo olha para +Z)
+const POLE_CROSS = V3(0, -1, 0.15).normalize(); // a mão do outro lado do corpo: cotovelo para baixo
 
-const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _c1 = V3(), _c2 = V3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
-const _v1 = V3(), _v2 = V3(), _v3 = V3();
+const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _c1 = V3(), _c2 = V3();
+const _q1 = Q(), _q2 = Q(), _q3 = Q(), _q4 = Q(), _q5 = Q(), _v1 = V3(), _v2 = V3(), _v3 = V3();
 /** b sem a componente ao longo de a (a unitário), normalizado */
 const ortho = (a, b) => b.clone().addScaledVector(a, -a.dot(b)).normalize();
 /** rotação que leva o par ortonormal (a1, a2) em (b1, b2) */
-function alignPair(a1, a2, b1, b2, out = new THREE.Quaternion()) {
+function alignPair(a1, a2, b1, b2, out = Q()) {
   _m1.makeBasis(a1, a2, _c1.crossVectors(a1, a2));
   _m2.makeBasis(b1, b2, _c2.crossVectors(b1, b2));
   return out.setFromRotationMatrix(_m2.multiply(_m1.transpose()));
 }
+/** a parte de q que gira em torno de axis (unitário): decomposição swing × twist */
+function twistOf(q, axis, out) {
+  const d = q.x * axis.x + q.y * axis.y + q.z * axis.z;
+  out.set(axis.x * d, axis.y * d, axis.z * d, q.w);
+  const l = out.length();
+  return l < 1e-6 ? out.identity() : out.set(out.x / l, out.y / l, out.z / l, out.w / l);
+}
+const angleOf = (q) => 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+/** limita o ângulo do giro q a max; devolve quanto passou */
+function clampRot(q, max) {
+  const a = angleOf(q); if (a <= max) return 0;
+  _q5.copy(q); q.identity().slerp(_q5, max / a); return a - max;
+}
+const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+
+// ───────── poses de mão ─────────
+// f = dedos (indicador, médio, anelar, mínimo), cada um [base, meio, ponta] em radianos (positivo fecha);
+// cup = metacarpos do anelar e do mínimo (a palma se curva); t = polegar [adução (para o indicador), oposição
+// (para a palma), meio, ponta]
+const handNew = () => ({ f: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], cup: 0, t: [0, 0, 0, 0] });
+export function handLerp(a, b, u, o = handNew()) {
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) o.f[i][j] = a.f[i][j] + (b.f[i][j] - a.f[i][j]) * u;
+  for (let j = 0; j < 4; j++) o.t[j] = a.t[j] + (b.t[j] - a.t[j]) * u;
+  o.cup = a.cup + (b.cup - a.cup) * u;
+  return o;
+}
+const handCopy = (a, o = handNew()) => handLerp(a, a, 0, o);
+export const HANDS = {
+  // espalmada no tampo: dedos quase retos, polegar erguido até o plano da palma
+  flat: { f: [[0.02, 0.1, 0.06], [0.02, 0.1, 0.06], [0.03, 0.12, 0.07], [0.04, 0.14, 0.08]], cup: 0, t: [0.1, -0.35, 0.05, 0.05] },
+  // solta, no ar
+  relax: { f: [[0.25, 0.4, 0.25], [0.3, 0.45, 0.28], [0.36, 0.5, 0.3], [0.42, 0.55, 0.32]], cup: 0.06, t: [0.15, 0.1, 0.15, 0.12] },
+  // aberta, soltando a carta: o polegar se afasta
+  open: { f: [[0.12, 0.2, 0.12], [0.18, 0.26, 0.15], [0.24, 0.32, 0.18], [0.3, 0.38, 0.2]], cup: 0, t: [-0.25, -0.05, 0.05, 0.05] },
+  // pinça lateral (como quem segura um cartão ou uma chave): o indicador dobra e o polegar aperta o lado dele;
+  // o polegar é resolvido pelo rig para cada corpo (o valor aqui é só o ponto de partida)
+  pinch: { f: [[1.35, 1.2, 0.5], [1.35, 1.4, 0.75], [1.35, 1.45, 0.75], [1.35, 1.45, 0.75]], cup: 0.12, t: [0.2, 0.3, 0.3, 0.24] },
+};
+const R_INDEX = 0.012, R_THUMB = 0.014; // meia-espessura do indicador e do polegar (unidades do bind)
+const CARD_HALF = 0.004;                // meia-espessura da carta (mundo)
 
 // ───────── o rig ─────────
 export class Rig {
@@ -49,13 +99,15 @@ export class Rig {
       const meshToRoot = inv.clone().multiply(m.matrixWorld);
       m.skeleton.bones.forEach((b, i) => {
         if (this.bind.has(b)) return;
-        const M = meshToRoot.clone().multiply(_m1.copy(m.skeleton.boneInverses[i]).invert());
-        const p = V3(), q = new THREE.Quaternion(), s = V3(); M.decompose(p, q, s);
+        const Mb = meshToRoot.clone().multiply(_m1.copy(m.skeleton.boneInverses[i]).invert());
+        const p = V3(), q = Q(), s = V3(); Mb.decompose(p, q, s);
         this.bind.set(b, { p, q });
       });
     });
     this.arms = { L: this.#arm('L'), R: this.#arm('R') };
     this.hands = { L: this.#hand('L'), R: this.#hand('R') };
+    this.sockets = { L: null, R: null }; // pinça: feita por buildSockets(), depois do tamanho final das mãos
+    this.grips = { L: null, R: null };
     // animações do arquivo, pelo nome curto ('Idle_Neutral', 'Wave', 'Death'…)
     this.mixer = new THREE.AnimationMixer(root);
     this.clips = Object.fromEntries(clips(body).map((c) => [c.name.split('|').pop(), c]));
@@ -78,23 +130,34 @@ export class Rig {
       up: axes(up, upDir, n), lo: axes(lo, loDir, n),
       // mão: eixo dos dedos e normal da palma (na T-pose as palmas olham para baixo)
       wr: axes(wr, P(tip).clone().sub(P(wr)).normalize(), DOWN),
+      wrBind: this.bindLocal(wr), // a mão em relação ao antebraço, na pose de bind
     };
   }
   #hand(s) {
-    const fingers = [];
-    for (const f of FINGERS) for (let k = 1; k <= 3; k++) {
-      const b = this.bones[`${f}${k}${s}`], next = this.bones[`${f}${k + 1}${s}`]; if (!b || !next) continue;
-      const y = this.local(b, this.bind.get(next).p.clone().sub(this.bind.get(b).p)), palm = ortho(y, this.local(b, DOWN));
-      fingers.push({ b, k, f, axis: V3().crossVectors(y, palm).normalize(), base: this.bindLocal(b) });
+    const B = this.bones, P = (b) => this.bind.get(b).p, wr = B[`Wrist${s}`];
+    if (!wr) return null;
+    // uma junta: eixo do osso (y), a direção para onde ela dobra (d) e o eixo de giro que leva y para d
+    const joint = (b, dirW, toward) => {
+      const y = this.local(b, dirW), d = ortho(y, this.local(b, toward));
+      return { b, base: this.bindLocal(b), y, d, ax: V3().crossVectors(y, d).normalize() };
+    };
+    const fingers = FINGERS.map((f) => {
+      const bs = [1, 2, 3, 4].map((k) => B[`${f}${k}${s}`]); if (bs.some((b) => !b)) return null;
+      // o osso 4 é a ponta (não tem filho): a direção dele é a do osso 3 → 4
+      const dir = (k) => (k < 3 ? P(bs[k + 1]).clone().sub(P(bs[k])) : P(bs[k]).clone().sub(P(bs[k - 1]))).normalize();
+      return { meta: joint(bs[0], dir(0), DOWN), joints: [1, 2, 3].map((k) => joint(bs[k], dir(k), DOWN)) };
+    });
+    const tb = [1, 2, 3].map((k) => B[`Thumb${k}${s}`]);
+    let thumb = null;
+    if (tb.every(Boolean)) {
+      const tdir = (k) => (k < 2 ? P(tb[k + 1]).clone().sub(P(tb[k])) : P(tb[2]).clone().sub(P(tb[1]))).normalize();
+      // na T-pose (palmas para baixo) o polegar aponta para a frente; ele dobra para baixo (palma) e para trás (indicador)
+      const IN = V3(0, -1, -0.8).normalize();
+      thumb = tb.map((b, k) => joint(b, tdir(k), IN));
+      thumb[0].abd = joint(tb[0], tdir(0), V3(0, 0, -1)).ax; // base: aproxima do indicador, no plano da palma
+      thumb[0].opp = joint(tb[0], tdir(0), DOWN).ax;         // base: desce para a palma
     }
-    const thumbs = [];
-    for (let k = 1; k <= 3; k++) {
-      const b = this.bones[`Thumb${k}${s}`], next = this.bones[`Thumb${k + 1}${s}`] ?? null; if (!b) continue;
-      const tipP = next ? this.bind.get(next).p : null;
-      const y = tipP ? this.local(b, tipP.clone().sub(this.bind.get(b).p)) : V3(0, 1, 0), palm = ortho(y, this.local(b, DOWN));
-      thumbs.push({ b, k, axis: V3().crossVectors(y, palm).normalize(), base: this.bindLocal(b) });
-    }
-    return { fingers, thumbs, wrist: this.bones[`Wrist${s}`] };
+    return { wrist: wr, fingers, thumb };
   }
 
   // ── animação ──
@@ -128,38 +191,187 @@ export class Rig {
     if (w < 1) _q2.slerp(_q1.identity(), 1 - w);
     b.quaternion.premultiply(_q2); b.updateMatrixWorld(true);
   }
+  /** orientação (no mundo) do osso da mão com os dedos para dir e a palma virada para palm */
+  handQuat(s, dir, palm, out = Q()) {
+    const A = this.arms[s], d = dir.clone().normalize();
+    return alignPair(A.wr.y, A.wr.z, d, ortho(d, palm), out);
+  }
   /**
-   * Braço por IK. Todos os vetores no espaço do mundo:
-   *   target = onde fica o punho; pole = para onde o cotovelo aponta;
-   *   dir = para onde os dedos apontam; palm = para onde a palma olha; w = peso sobre a animação (0..1).
+   * Braço por IK. Tudo no mundo: target = onde fica o punho; pole = para onde o cotovelo aponta; a mão por quat
+   * (orientação do osso da mão) ou por dir/palm (para onde apontam os dedos e a palma); w = peso sobre a animação.
+   * A torção que a mão pede em torno do antebraço vai, em parte (twist), para o antebraço; o punho fica com o resto,
+   * limitado a WRIST_SWING de dobra e WRIST_TWIST de torção.
+   * clav: num alcance longo a clavícula acompanha (o ombro vai para a frente, na direção do alvo), até clav radianos.
+   * clear(E, W): folga do braço (cotovelo E, punho W) para o que está em volta, negativa se bate; o plano do braço
+   * gira em torno do eixo ombro→punho o mínimo para a folga ficar positiva (ex.: o cotovelo não entra na mesa).
+   * poleAlt: para onde o cotovelo aponta quando o pole fica quase na linha do braço (a mão cruzou para o outro lado
+   * do corpo e o pole perde o sentido): a troca é gradual, pela parte do pole que sobra fora da linha.
+   * Devolve medidas (alongamento, quanto o punho cortou, giro do antebraço, da clavícula e do plano do braço).
    */
-  reach(s, { target, pole, dir, palm, w = 1 }) {
-    const A = this.arms[s]; if (!A || w <= 0) return;
+  reach(s, { target, quat = null, dir, palm, pole, poleAlt = POLE_ALT, w = 1, twist = TWIST, clav = 0, clear = null }) {
+    const A = this.arms[s]; if (!A || w <= 0) return null;
     const up = A.up.b, lo = A.lo.b, wr = A.wr.b;
     up.updateMatrixWorld(true);
     const S = up.getWorldPosition(V3()), E0 = lo.getWorldPosition(V3()), W0 = wr.getWorldPosition(V3());
     const la = S.distanceTo(E0), lb = E0.distanceTo(W0);
-    const to = _v1.copy(target).sub(S), d = THREE.MathUtils.clamp(to.length(), Math.abs(la - lb) + 1e-3, (la + lb) * 0.999), ax = to.normalize();
+    let clavA = 0;
+    if (clav > 0 && A.shoulder) {
+      // só no plano do chão (projeção para a frente); começa quando o alvo passa de metade do braço esticado
+      const C = A.shoulder.getWorldPosition(V3()), a = S.clone().sub(C).setY(0), b = target.clone().sub(C).setY(0);
+      const k = ease((target.distanceTo(S) / (la + lb) - 0.5) / 0.35);
+      if (k > 0 && a.lengthSq() > 1e-8 && b.lengthSq() > 1e-8) {
+        const qc = Q().setFromUnitVectors(a.normalize(), b.normalize()); clampRot(qc, clav * k * w); clavA = angleOf(qc);
+        this.turnWorld(A.shoulder, qc); up.getWorldPosition(S);
+      }
+    }
+    const to = _v1.copy(target).sub(S), want = to.length();
+    const d = THREE.MathUtils.clamp(want, Math.abs(la - lb) + 1e-3, (la + lb) * 0.999), ax = to.normalize();
     // cotovelo pela lei dos cossenos, do lado do "pole"
     const x = (la * la - lb * lb + d * d) / (2 * d), h = Math.sqrt(Math.max(0, la * la - x * x));
-    const side = ortho(ax, pole);
-    const E = S.clone().addScaledVector(ax, x).addScaledVector(side, h), W = S.clone().addScaledVector(ax, d);
+    const side = V3().copy(pole).addScaledVector(ax, -ax.dot(pole)), m = ease((side.length() / pole.length() - 0.05) / 0.15);
+    side.normalize().multiplyScalar(m).add(ortho(ax, poleAlt).multiplyScalar(1 - m)).normalize();
+    const W = S.clone().addScaledVector(ax, d);
+    let swivel = 0;
+    if (clear && h > 1e-4) {
+      // o cotovelo anda num círculo em volta do eixo ombro→punho: acha o menor giro (para um lado ou para o outro)
+      // que dá folga; a fronteira é refinada por bisseção, então o cotovelo desliza sem degraus
+      const C0 = S.clone().addScaledVector(ax, x), s2 = V3().crossVectors(ax, side), e = V3();
+      const at = (phi) => clear(e.copy(C0).addScaledVector(side, h * Math.cos(phi)).addScaledVector(s2, h * Math.sin(phi)), W);
+      if (at(0) < 0) {
+        const N = 36, st = Math.PI / N;
+        let best = 0, bestV = at(0), lo0 = 0, hi0 = 0;
+        search: for (let i = 1; i <= N; i++) for (const sg of [1, -1]) {
+          const v = at(sg * i * st);
+          if (v >= 0) { lo0 = sg * (i - 1) * st; hi0 = sg * i * st; best = null; break search; }
+          if (v > bestV) { best = sg * i * st; bestV = v; }
+        }
+        if (best === null) { for (let k = 0; k < 7; k++) { const m = (lo0 + hi0) / 2; if (at(m) >= 0) hi0 = m; else lo0 = m; } best = hi0; }
+        swivel = best;
+        side.multiplyScalar(Math.cos(best)).addScaledVector(s2, Math.sin(best)).normalize();
+      }
+    }
+    const E = S.clone().addScaledVector(ax, x).addScaledVector(side, h);
     const uDir = E.clone().sub(S).normalize(), lDir = W.clone().sub(E).normalize();
     let n = V3().crossVectors(uDir, lDir);
     n = n.lengthSq() > 1e-8 ? n.normalize() : V3().crossVectors(ax, side).negate().normalize();
-    // rotações de mundo de cada osso; depois viram locais (relativas ao pai já resolvido) e se misturam por peso
+    // braço e antebraço: o eixo do osso na direção certa e a dobra no plano do cotovelo
     const qU = alignPair(A.up.y, A.up.z, uDir, n), qL = alignPair(A.lo.y, A.lo.z, lDir, n);
-    const fdir = dir.clone().normalize(), qH = alignPair(A.wr.y, A.wr.z, fdir, ortho(fdir, palm));
+    const qH = quat ? _q3.copy(quat) : this.handQuat(s, dir, palm, _q3);
+    // torção: a diferença entre a mão pedida e a mão "presa" ao antebraço (como no bind), em torno do antebraço
+    const rigid = _q4.copy(qL).multiply(A.wrBind);
+    const tw = twistOf(_q2.copy(qH).multiply(_q1.copy(rigid).invert()), lDir, _q2);
+    qL.premultiply(_q1.identity().slerp(tw, twist));
+    // o punho fica com o que sobra, dentro do limite (dobra e torção em torno do eixo dos dedos)
+    rigid.copy(qL).multiply(A.wrBind);
+    const D = _q1.copy(rigid).invert().multiply(qH), dTw = twistOf(D, A.wr.y, Q()), dSw = D.clone().multiply(dTw.clone().invert());
+    const cutSw = clampRot(dSw, WRIST_SWING), cutTw = clampRot(dTw, WRIST_TWIST);
+    const qHand = rigid.clone().multiply(dSw.multiply(dTw));
     up.parent.getWorldQuaternion(_q1);
-    const lU = _q1.clone().invert().multiply(qU), lL = qU.clone().invert().multiply(qL), lH = qL.clone().invert().multiply(qH);
+    const lU = _q1.clone().invert().multiply(qU), lL = qU.clone().invert().multiply(qL), lH = qL.clone().invert().multiply(qHand);
     up.quaternion.slerp(lU, w); lo.quaternion.slerp(lL, w); wr.quaternion.slerp(lH, w);
     up.updateMatrixWorld(true);
+    return { stretch: want / (la + lb), cutSw, cutTw, forearm: angleOf(tw) * twist, clav: clavA, swivel };
   }
-  /** dedos: curl[k-1] = quanto cada falange fecha (radianos, a partir da mão aberta); thumb = polegar; w = peso */
-  fingers(s, { curl = [0.2, 0.3, 0.2], thumb = 0.2, w = 1 } = {}) {
+  /** pose da mão (HANDS ou mistura delas), com peso sobre a animação */
+  hand(s, hp, w = 1) {
     const H = this.hands[s]; if (!H || w <= 0) return;
-    for (const f of H.fingers) f.b.quaternion.slerp(f.base.clone().multiply(_q1.setFromAxisAngle(f.axis, curl[f.k - 1] ?? 0)), w);
-    for (const t of H.thumbs) t.b.quaternion.slerp(t.base.clone().multiply(_q1.setFromAxisAngle(t.axis, thumb * THUMB_SPREAD[t.k - 1])), w);
+    const rot = (j, a, o) => o.copy(j.base).multiply(_q1.setFromAxisAngle(j.ax, a));
+    H.fingers.forEach((F, i) => {
+      if (!F) return;
+      F.meta.b.quaternion.slerp(rot(F.meta, i >= 2 ? hp.cup * (i - 1) * 0.5 : 0, _q2), w);
+      F.joints.forEach((j, k) => j.b.quaternion.slerp(rot(j, hp.f[i][k], _q2), w));
+    });
+    if (H.thumb) {
+      const [a, b, c] = H.thumb, t = hp.t;
+      _q2.copy(a.base).multiply(_q1.setFromAxisAngle(a.abd, t[0])).multiply(_q3.setFromAxisAngle(a.opp, t[1]));
+      a.b.quaternion.slerp(_q2, w);
+      b.b.quaternion.slerp(rot(b, t[2], _q2), w); c.b.quaternion.slerp(rot(c, t[3], _q2), w);
+    }
+    H.wrist.updateMatrixWorld(true);
+  }
+  /**
+   * Monta a pinça de cada mão (chamar depois de handScale): fecha o indicador como em HANDS.pinch, resolve o
+   * polegar para a polpa dele encostar no lado do indicador (com a espessura de uma carta no meio) e guarda o socket
+   * no espaço do osso da mão: origem entre os dois, eixo z = do polegar para o indicador (a normal da carta presa),
+   * eixo x = para onde os dedos apontam. Guarda também pontos da mão nesse espaço (para medir folgas sem posar o rig).
+   */
+  buildSockets() {
+    const keep = this.list.map((b) => b.quaternion.clone());
+    for (const s of SIDES) {
+      const H = this.hands[s], B = this.bones; if (!H?.thumb || H.fingers.some((f) => !f)) continue;
+      const i3 = B[`Index3${s}`], i4 = B[`Index4${s}`], [, t2, t3] = H.thumb, wr = H.wrist;
+      const hp = handCopy(HANDS.pinch);
+      this.hand(s, hp);
+      const W = (b, o = V3()) => b.b ? b.b.getWorldPosition(o) : b.getWorldPosition(o);
+      const k = W(i3).distanceTo(W(i4)) / this.bind.get(i3).p.distanceTo(this.bind.get(i4).p); // bind → mundo
+      // alvo: o lado do indicador (o lado do polegar), na falange do meio, mais a espessura da carta
+      const radial = this.local(i3, FWD).applyQuaternion(i3.getWorldQuaternion(Q()));
+      const idir = W(i4).sub(W(i3)).normalize(); radial.addScaledVector(idir, -idir.dot(radial)).normalize();
+      const contact = W(i3).lerp(W(i4), 0.4).addScaledVector(radial, R_INDEX * k);
+      const goal = contact.clone().addScaledVector(radial, CARD_HALF * 2);
+      // polpa do polegar: no meio da falange da ponta, do lado para onde ele dobra
+      const pad = () => {
+        const b = W(t3), L = W(t2).distanceTo(b), qw = t3.b.getWorldQuaternion(_q4);
+        return b.addScaledVector(t3.y.clone().applyQuaternion(qw), 0.55 * L).addScaledVector(t3.d.clone().applyQuaternion(qw), R_THUMB * k);
+      };
+      const LO = [-0.6, -0.6, 0], HI = [1.2, 1.4, 1.4];
+      const f = (p) => { hp.t = [p[0], p[1], p[2], p[2] * 0.8]; this.hand(s, hp); return pad().distanceToSquared(goal); };
+      let p = [0.2, 0.3, 0.3], best = f(p), step = 0.3;
+      for (let it = 0; it < 200 && step > 0.002; it++) {
+        let better = false;
+        for (let dd = 0; dd < 3; dd++) for (const sg of [1, -1]) {
+          const q = p.slice(); q[dd] = THREE.MathUtils.clamp(q[dd] + sg * step, LO[dd], HI[dd]);
+          const v = f(q); if (v < best) { best = v; p = q; better = true; }
+        }
+        if (!better) step *= 0.5;
+      }
+      f(p);
+      this.grips[s] = { pinch: handCopy(hp), error: Math.sqrt(best) };
+      // o socket
+      const origin = contact.clone().addScaledVector(radial, CARD_HALF);
+      const N = radial.clone().negate(), F = ortho(N, W(B[`Middle2${s}`]).sub(W(wr)));
+      const qS = Q().setFromRotationMatrix(_m1.makeBasis(F, V3().crossVectors(N, F), N));
+      const wq = wr.getWorldQuaternion(Q());
+      // pontos da mão (vértices com peso nos ossos da mão), no espaço do socket
+      const pts = [], hit = /^(Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d)/, qi = qS.clone().invert();
+      this.root.updateMatrixWorld(true);
+      this.root.traverse((m) => {
+        if (!m.isSkinnedMesh) return;
+        const { skinIndex: si, skinWeight: sw, position: pos } = m.geometry.attributes, names = m.skeleton.bones.map((b) => b.name);
+        const ok = names.map((n) => hit.test(n) && n.endsWith(s)); if (!ok.includes(true)) return;
+        m.skeleton.update();
+        for (let i = 0; i < pos.count; i += 2) {
+          let ww = 0; for (let j = 0; j < 4; j++) if (ok[si.getComponent(i, j)]) ww += sw.getComponent(i, j);
+          if (ww < 0.5) continue;
+          m.getVertexPosition(i, _v1).applyMatrix4(m.matrixWorld).sub(origin).applyQuaternion(qi);
+          pts.push(_v1.x, _v1.y, _v1.z);
+        }
+      });
+      this.sockets[s] = { wrist: wr, p: wr.worldToLocal(origin.clone()), q: wq.invert().multiply(qS), pts: new Float32Array(pts) };
+    }
+    this.list.forEach((b, i) => b.quaternion.copy(keep[i]));
+    this.root.updateMatrixWorld(true);
+  }
+  /** onde está a pinça da mão agora (no mundo): p = ponto, q = orientação (z = normal da carta, x = dedos) */
+  socket(s, out = { p: V3(), q: Q() }) {
+    const S = this.sockets[s]; S.wrist.updateMatrixWorld(true);
+    out.p.copy(S.p).applyMatrix4(S.wrist.matrixWorld); S.wrist.getWorldQuaternion(out.q).multiply(S.q);
+    return out;
+  }
+  /** onde o punho tem de ficar (p) e como a mão tem de girar (q) para a pinça cair em (sp, sq) */
+  wristFor(s, sp, sq, out = { p: V3(), q: Q() }) {
+    const S = this.sockets[s], k = S.wrist.getWorldScale(_v2).x;
+    out.q.copy(sq).multiply(_q1.copy(S.q).invert());
+    out.p.copy(S.p).multiplyScalar(k).applyQuaternion(out.q);
+    out.p.subVectors(sp, out.p);
+    return out;
+  }
+  /** o ponto mais baixo (y) da mão em pinça se a pinça estiver em (sp, sq) — sem posar nada */
+  handLow(s, sp, sq) {
+    const pts = this.sockets[s]?.pts; if (!pts) return sp.y;
+    let min = Infinity;
+    for (let i = 0; i < pts.length; i += 3) { _v1.set(pts[i], pts[i + 1], pts[i + 2]).applyQuaternion(sq); if (_v1.y < min) min = _v1.y; }
+    return sp.y + min;
   }
   /**
    * Altura (y no mundo) do ponto mais baixo das partes do corpo cujos ossos casam com `match` (RegExp no nome do osso),
@@ -208,9 +420,12 @@ const SUIT = '#1d2026', SHIRT = '#a9a5a0';
 const HAND = 0.86;     // mãos um pouco menores que as do modelo
 // o que pode encostar no tampo: as mãos e as mangas; e o tronco, quando o rival desaba
 const ARMS_ON_TABLE = /^(Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d|LowerArm|UpperArm)[LR]$/;
+const LEFT_ARM = /^(Wrist|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d|LowerArm|UpperArm)L$/;
 const TRUNK = /^(Torso|Chest|Neck|Head|Shoulder[LR])$/;
 const SLUMP_MAX = 0.32; // o máximo que o tronco cai a mais na derrota (radianos), se a mesa deixar
 const GAP = 0.012;      // folga entre o corpo e o tampo
+// carta de face para cima, com o topo para o lado do rival (é como o jogador lê as cartas dele)
+const Q_FACEUP = Q().setFromAxisAngle(V3(1, 0, 0), -Math.PI / 2);
 
 const mesh = (g, m) => new THREE.Mesh(g, m);
 const cyl = (rt, rb, h, seg, m) => mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m);
@@ -232,7 +447,7 @@ function manPalette(srcMap, look) {
  * Monta um rival: corpo + rig + cabeça (TV ou pessoa) + crachá.
  *   place = { position: [x, y, z], scale } · table = { top, edge } (altura do tampo e z da borda do lado do rival)
  *   badgeMat = material do crachá (uma textura só, compartilhada)
- * Devolve o objeto que duel.js usa (group, head, face, arms, tick…) e o rig, para poses e cutscenes.
+ * Devolve o objeto que duel.js usa (group, head, face, tick, leque, jogar carta…) e o rig, para poses e cutscenes.
  */
 export function createRival(scene, look, { place, table, badgeMat }) {
   const opp = new THREE.Group(); scene.add(opp);
@@ -258,81 +473,273 @@ export function createRival(scene, look, { place, table, badgeMat }) {
 
   const rig = new Rig(man, look.body), B = rig.bones;
   rig.handScale(HAND);
+  rig.buildSockets();
   rig.play('Idle_Neutral', { fade: 0 });
-  // Pose da mesa: em pé atrás dela, curvado para a frente. As mãos têm três situações, misturadas por peso:
-  //  - mesa: espalmadas no tampo, cotovelos para fora e para trás (quando não há cartas na mão);
-  //  - leque: as duas seguram o leque de cartas na frente do peito (o leque abre conforme o número de cartas);
-  //  - levar: uma mão vai até um ponto da mesa (pegar a carta do leque, pôr a carta no lugar) e volta.
+  const CH = CARD.h;
+
+  // Pose da mesa: em pé atrás dela, curvado para a frente. Cada mão tem um "alvo" por quadro (onde fica o punho,
+  // como a mão gira, para onde aponta o cotovelo e a pose dos dedos), que sai de três camadas, nesta ordem:
+  //  - mesa: espalmada no tampo, cotovelo para fora e para trás (a altura é medida por plant());
+  //  - leque (só a esquerda, quando há cartas na mão): a pinça da mão segura as cartas pelo pé, e o leque inteiro
+  //    fica preso a ela (as cartas seguem a mão, não o contrário);
+  //  - ação (linha do tempo de quadros-chave da pinça): pegar a carta do leque, mostrar, levar, pousar e soltar.
   // Valores no espaço do mundo, para o lado esquerdo do rival (+x); o direito é o espelho em x.
   const pose = {
     lean: 0.2,                    // inclinação do tronco (radianos)
     slump: SLUMP_MAX,             // quanto o tronco cai a mais quando o rival perde (plant() limita pela mesa)
-    reachLean: 0.22,              // quanto o tronco se inclina a mais para levar uma carta longe na mesa
-    hand: [1.45, table.top + 0.17, table.edge + 0.18], // punho na mesa (a altura é acertada por plant(), logo abaixo)
+    hand: [1.45, table.top + 0.17, table.edge + 0.18], // punho na mesa (a altura é acertada por plant())
     deadLift: 0,                  // ajuste da altura das mãos na derrota (plant())
-    gestPole: 0,                  // no gesto antigo (arms[i]), o cotovelo sobe (+) ou desce (-); baixar encosta na mesa
     deadPole: 0.8,                // na derrota o cotovelo sobe: o antebraço deita no tampo junto com a mão
     pole: [1.0, -0.35, -0.7],     // cotovelo aponta para fora, para trás e um pouco para baixo
     dir: [-0.35, 0.1, 1.0],       // dedos para a frente e um pouco para dentro; os nós dos dedos levemente erguidos
     palm: [0.05, -1, 0.1],        // palma no tampo
-    curl: [0.04, 0.2, 0.16],      // dedos quase retos: a ponta e a base da palma encostam juntas no tampo
-    thumb: -0.22,                 // polegar erguido até a altura da palma, deitado no tampo (positivo fecha para baixo)
-    // leque: o pé do leque (onde as cartas se cruzam; a altura é acertada por plant()) e a forma
-    grip: [0, table.top + 0.5, table.edge + 0.42],
-    fan: { r: 0.3, step: 0.16, arc: 1.1, tilt: -0.3, scale: 0.95 }, // raio, abertura por carta e total, inclinação
-    // as mãos seguram as pontas de baixo do leque: antebraços deitados no tampo, mãos inclinadas para dentro e para cima
-    hold: { hand: [1.15, -0.32, 0.15], pole: [1.0, -0.3, -0.9], dir: [-0.75, 0.45, 0.1], palm: [-0.3, -0.4, -1], curl: [0.25, 0.4, 0.3], thumb: 0.3 },
+    // leque: grip = a pinça da mão esquerda, no pé do leque; r = do pé ao centro de cada carta; tilt = o leque deita
+    // para trás (o jogador vê os versos de cima); fingers/pole = para onde apontam os dedos e o cotovelo
+    grip: [0.3, table.top + 0.62, table.edge + 0.5],
+    fan: { r: CH * 0.95 / 2 - 0.03, step: 0.16, arc: 1.1, tilt: -0.3, scale: 0.95, fingers: [-0.6, 1, 0.1], pole: [1.0, -0.5, -0.55] },
+    // ações: cotovelo ao pegar do leque, ao mostrar e ao pousar; a mão chega por cima (arc)
+    act: { pluck: [1.0, -0.45, -0.35], show: [1.0, -0.3, -0.5], place: [1.0, -0.2, -0.6], showAt: [0.3, table.top + 0.45, table.edge + 1.75], showTilt: 0.75 },
+    // o tronco acompanha a mão que vai longe: gira (yaw) e só depois se inclina (lean) a mais, além de "free" de
+    // distância; a clavícula leva o ombro para a frente (clav, radianos no máximo)
+    reach: { yaw: 0.6, lean: 0.2, free: 1.8, maxYaw: 0.6, maxLean: 0.3, clav: 0.35 },
+    // folga do braço para a mesa: o cotovelo (em cima do tampo; dobrado, a ponta dele desce uns 0.3 abaixo da junta)
+    // e o antebraço onde ele cruza a borda
+    elbowGap: 0.34, edgeGap: 0.13,
+    torso: [1.15, 1.1],           // meia-largura e meia-fundura do tronco, mais o raio do cotovelo (folga do braço)
+    // a mão do leque abre caminho quando a outra leva uma carta para o lado dela: sobe e recua para o ombro
+    fanYield: [0.35, 0.45, -0.35],
     w: 1,                         // peso da pose da mesa sobre a animação (0 = só a animação)
   };
-  const P = pose, st = { cards: 0, hold: 0, carry: { L: null, R: null } };
-  const qLean = new THREE.Quaternion(), right = V3(), qOpp = new THREE.Quaternion();
+  const P = pose, st = { cards: 0, hold: 0, slump: 0, yieldK: 0 };
+  const sxOf = (s) => (s === 'L' ? 1 : -1);
   const vec = (a, sx) => V3(a[0] * sx, a[1], a[2]);
-  const lerpN = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
-  const mix = (a, b, t) => ({
-    target: a.target.lerp(b.target, t), pole: a.pole.lerp(b.pole, t), dir: a.dir.lerp(b.dir, t), palm: a.palm.lerp(b.palm, t),
-    curl: lerpN(a.curl, b.curl, t), thumb: a.thumb + (b.thumb - a.thumb) * t,
-  });
+  const mkGoal = () => ({ p: V3(), q: Q(), pole: V3(), hand: handNew() });
+  const goal = { L: mkGoal(), R: mkGoal() }, gFan = mkGoal(), home = { L: mkGoal(), R: mkGoal() };
+  const copyGoal = (a, o) => { o.p.copy(a.p); o.q.copy(a.q); o.pole.copy(a.pole); handCopy(a.hand, o.hand); return o; };
+  const mixGoal = (a, b, u) => { a.p.lerp(b.p, u); a.q.slerp(b.q, u); a.pole.lerp(b.pole, u); handLerp(a.hand, b.hand, u, a.hand); return a; };
+  const tmp = V3(), tq = Q(), mBasis = new THREE.Matrix4();
+
   // mesa; derrotado (k = 0..1), o rival desaba: o tronco cai sobre a mesa e as mãos escorregam para a frente
-  const tablePose = (sx, k) => ({
-    target: vec(P.hand, sx).add(V3(-sx * 0.15 * k, P.deadLift * k, 0.45 * k)), pole: vec(P.pole, sx).add(V3(0, P.deadPole * k, 0)),
-    dir: vec(P.dir, sx), palm: vec(P.palm, sx), curl: P.curl, thumb: P.thumb,
-  });
-  const holdPose = (sx) => {
-    const h = P.hold;
-    return { target: vec(P.grip, 1).add(vec(h.hand, sx)), pole: vec(h.pole, sx), dir: vec(h.dir, sx), palm: vec(h.palm, sx), curl: h.curl, thumb: h.thumb };
+  const tableGoal = (s, k, g) => {
+    const sx = sxOf(s);
+    g.p.copy(vec(P.hand, sx)).add(tmp.set(-sx * 0.15 * k, P.deadLift * k, 0.45 * k));
+    g.pole.copy(vec(P.pole, sx)); g.pole.y += P.deadPole * k;
+    rig.handQuat(s, vec(P.dir, sx), vec(P.palm, sx), g.q); handCopy(HANDS.flat, g.hand);
+    return g;
   };
-  // levar: a palma pousa na metade de trás do ponto c (o centro de uma carta), dedos para a frente; a altura do punho
-  // acima do ponto é a mesma que plant() achou para a mão no tampo, então a mão encosta na carta sem atravessar a mesa
-  const PALM = 0.42, BACK = 0.3; // do punho ao meio da palma; quanto a palma fica atrás do centro da carta
-  const carryPose = (sx, c) => {
-    const d = V3(-0.15 * sx, 0, 1).normalize();
-    const target = c.clone().addScaledVector(d, -PALM - BACK); target.y = Math.max(c.y, table.top) + P.hand[1] - table.top;
-    return { target, pole: vec(P.pole, sx).add(V3(0, 0.5, 0)), dir: d.setY(0.08), palm: V3(0.05 * sx, -1, 0.05), curl: [0.08, 0.22, 0.18], thumb: P.thumb };
+  // leque: a carta do meio (de costas para o jogador, deitada para trás) e a pinça que segura o pé dele
+  const qFan = Q().setFromEuler(new THREE.Euler(P.fan.tilt, Math.PI, 0));
+  /** o frame de uma pinça que segura uma carta de orientação cq: z = do polegar para o indicador (o polegar fica na
+   *  face da carta), x = os dedos, o mais perto possível de `hint` */
+  const pinchFrame = (cq, hint, out = Q()) => {
+    const N = V3(0, 0, 1).applyQuaternion(cq).negate(), F = ortho(N, hint);
+    return out.setFromRotationMatrix(mBasis.makeBasis(F, V3().crossVectors(N, F), N));
   };
-  const armPose = (sx, s, g, k) => {
-    let a = tablePose(sx, k);
-    const hw = st.hold * (1 - k); if (hw > 0.001) a = mix(a, holdPose(sx), hw);
-    const c = st.carry[s]; if (c && c.w > 0.001) a = mix(a, carryPose(sx, c.get()), c.w * (1 - k));
-    // gesto antigo (arms[i].rotation.x; o laboratório usa): a mão sobe, vai para a frente e a palma vira para o jogador
-    if (g > 0) {
-      a.target.add(V3(-sx * 0.45 * g, 0.7 * g, 0.85 * g)); a.pole.y += P.gestPole * g;
-      a.dir.lerp(V3(-sx * 0.3, 0.35, 1), g); a.palm.lerp(V3(0, -0.6, 0.8), g); a.curl = a.curl.map((x) => x * (1 - g * 0.7));
+  const fanPlan = { p: V3(), q: Q() };
+  const fanGoal = (g) => {
+    fanPlan.p.copy(vec(P.grip, 1)); pinchFrame(qFan, vec(P.fan.fingers, 1), fanPlan.q);
+    rig.wristFor('L', fanPlan.p, fanPlan.q, g); g.pole.copy(vec(P.fan.pole, 1)); handCopy(rig.grips.L?.pinch ?? HANDS.relax, g.hand);
+    return g;
+  };
+  const baseGoals = (k) => {
+    for (const s of SIDES) tableGoal(s, k, goal[s]);
+    const hw = st.hold * (1 - k); if (hw > 0.001) mixGoal(goal.L, fanGoal(gFan), hw);
+  };
+
+  // ── ações: linha do tempo da pinça ──
+  // Uma ação é uma lista de quadros-chave: { dur, sock: () => {p, q} (onde a pinça tem de estar; sem sock = a pose
+  // de descanso do momento), hand, pole, arc (o caminho sobe no meio: a mão chega por cima), lead (> 1: o giro da mão
+  // termina antes do caminho), rel (como a carta presa fica na pinça ao fim da chave), at() (evento ao chegar) }. A mão vai de chave em chave (posição em linha com
+  // suavização, giro por slerp), e a carta presa segue a pinça medida depois do IK: ela nunca sai da mão.
+  const acts = { L: null, R: null }, chain = { L: Promise.resolve(), R: Promise.resolve() };
+  const diag = { L: null, R: null };
+  const sockOfGoal = (s, g, out) => {
+    const So = rig.sockets[s], k = So.wrist.getWorldScale(tmp).x;
+    out.q.copy(g.q).multiply(So.q); out.p.copy(So.p).multiplyScalar(k).applyQuaternion(g.q).add(g.p); return out;
+  };
+  const sp = V3(), sq = Q(), sNow = { p: V3(), q: Q() };
+  const stepAct = (a, dt) => {
+    const s = a.s, g = goal[s], hm = copyGoal(g, home[s]); // o descanso deste quadro (as chaves sem alvo voltam a ele)
+    a.homeP = hm.p;
+    if (!a.from) { a.from = sockOfGoal(s, hm, { p: V3(), q: Q() }); a.fromHand = handCopy(hm.hand); a.fromPole = hm.pole.clone(); }
+    const target = (k) => (k.sock ? k.sock() : sockOfGoal(s, hm, sNow));
+    a.t += dt * a.speed;
+    while (a.i < a.keys.length && a.t >= a.keys[a.i].dur) {
+      const k = a.keys[a.i], to = target(k);
+      a.from.p.copy(to.p); a.from.q.copy(to.q); handCopy(k.hand ?? hm.hand, a.fromHand); a.fromPole.copy(k.pole ?? hm.pole);
+      if (a.card && k.rel) a.card.rel0.copy(k.rel);
+      a.t -= k.dur; a.i++; k.at?.();
     }
-    return a;
+    if (a.i >= a.keys.length) return false;
+    const k = a.keys[a.i], u = ease(a.t / k.dur), to = target(k);
+    sp.copy(a.from.p).lerp(to.p, u); if (k.arc) sp.y += k.arc * 4 * u * (1 - u);
+    sq.copy(a.from.q).slerp(to.q, ease(a.t / k.dur * (k.lead ?? 1))); // lead > 1: a mão gira antes de chegar
+    rig.wristFor(s, sp, sq, g);
+    g.pole.copy(a.fromPole).lerp(k.pole ?? hm.pole, u);
+    handLerp(a.fromHand, k.hand ?? hm.hand, u, g.hand);
+    if (a.card) { a.card.u = u; a.card.relTo = k.rel ?? null; }
+    return true;
   };
-  const solve = (g0 = 0, g1 = 0, t = 0, k = 0) => {
-    const cw = Math.max(st.carry.L?.w ?? 0, st.carry.R?.w ?? 0), lean = P.lean + P.slump * k + P.reachLean * cw * (1 - k);
-    // tronco: a inclinação se divide entre tronco e peito (em torno do eixo lateral do rival); respiração no peito
+  // a carta presa: segue a pinça (medida depois do IK); solta, ela cai pela borda que encosta no tampo até deitar
+  const cardStep = (a, dt) => {
+    const c = a.card; if (!c || c.done) return;
+    if (c.held) {
+      rig.socket(a.s, sNow);
+      tq.copy(c.rel0); if (c.relTo) tq.slerp(c.relTo, c.u);
+      c.quat.copy(sNow.q).multiply(tq);
+      c.offK = Math.max(0, c.offK - dt * a.speed * 3.5); // o encaixe na pinça se ajusta logo depois de pegar
+      const top = tmp.copy(c.off).multiplyScalar(c.offK).applyQuaternion(sNow.q).add(sNow.p);
+      c.scale += (1 - c.scale) * Math.min(1, dt * 2.5);
+      c.pos.set(0, -CH / 2 * c.scale, 0).applyQuaternion(c.quat).add(top);
+    } else if (c.fall) {
+      const f = c.fall; f.t += dt * a.speed;
+      const u = Math.min(1, f.t / f.dur), e = u * u; // cai acelerando
+      c.quat.copy(f.q0).slerp(f.q1, e);
+      c.pos.copy(f.contact).sub(tmp.set(0, -CH / 2, 0).applyQuaternion(c.quat)).addScaledVector(f.slip, 1 - e);
+      c.scale += (1 - c.scale) * Math.min(1, dt * 8);
+      if (u >= 1) { c.done = true; c.pos.copy(f.endPos); c.quat.copy(f.q1); c.scale = 1; c.landed(); }
+    }
+  };
+  /**
+   * Joga uma carta do leque com a mão direita.
+   *   card() = pose atual da carta no leque { pos, quat, scale } (a mão vai buscá-la onde ela estiver)
+   *   to = { pos, quat } onde ela fica na mesa, ou null (efeito que some: a carta fica na mão até letGo())
+   *   faceUp: a carta é revelada no caminho (mostrada ao jogador, inclinada para a câmera, por `show` segundos) e
+   *   pousada de face para cima; senão vai de face para baixo, sem nunca mostrar a face (armadilha)
+   *   speed: velocidade do jogo
+   * Devolve { pose(pos, quat) → escala da carta enquanto a mão cuida dela (0 = não cuida), e as promessas taken (saiu
+   * do leque), showing (chegou à pose de mostrar), shown (acabou de mostrar), released, landed, done (a mão voltou);
+   * letGo() solta a carta onde ela está (sem destino, ela é solta sozinha logo depois de mostrar) }.
+   */
+  const playCard = ({ card, to = null, faceUp = true, show = 0.9, speed = 1, side = 'R' }) => {
+    const s = side, sx = sxOf(s);
+    const res = {}; const ev = (n) => new Promise((r) => { res[n] = r; });
+    const h = { taken: ev('taken'), showing: ev('showing'), shown: ev('shown'), released: ev('released'), landed: ev('landed'), done: ev('done') };
+    const c = { held: false, done: false, fall: null, pos: V3(), quat: Q(), scale: 1, rel0: Q(), relTo: null, u: 0, off: V3(), offK: 0, landed: () => res.landed() };
+    const topOf = (pos, quat, sc) => V3(0, CH / 2 * sc, 0).applyQuaternion(quat).add(pos);
+    const frameFor = (cq, top, hint) => ({ p: top, q: pinchFrame(cq, hint) });
+    const relOf = (f, cq) => f.q.clone().invert().multiply(cq);
+    const medial = V3(-sx * 0.85, -0.05, 0.5).normalize();
+    // pegar: a pinça na borda de cima da carta do leque, palma para baixo, dedos para dentro (o polegar fica na face)
+    const pluck = () => { const k = card(); return frameFor(k.quat, topOf(k.pos, k.quat, k.scale), medial); };
+    const up = (f, x, y, z) => ({ p: f.p.clone().add(V3(x, y, z)), q: f.q });
+    let grab = null;
+    // A carta presa gira junto com a mão: o polegar fica sempre na face dela. Por isso as poses de mostrar e de pousar
+    // são da mesma família: de face para cima, com o topo (a borda presa) para o lado do rival, só mais ou menos
+    // inclinada (theta, em torno da borda de longe). Mostrar = bem inclinada para a câmera e no alto; pousar = quase
+    // deitada, encostando a borda de longe no tampo. A armadilha vai de pé (face para o rival) e deita para trás.
+    const qEnd = to ? to.quat.clone() : Q_FACEUP.clone();
+    const pEnd = to ? to.pos.clone() : vec(P.act.showAt, sx).setY(table.top);
+    const topDir = V3(0, 1, 0).applyQuaternion(qEnd), axis = V3().crossVectors(topDir, UP).normalize();
+    const contact = V3(0, -CH / 2, 0).applyQuaternion(qEnd).add(pEnd);
+    const along = (cq) => V3(0, -1, 0).applyQuaternion(cq); // da borda presa para o corpo da carta
+    const tilted = (th, at = contact) => { const q = Q().setFromAxisAngle(axis, th).multiply(qEnd); return { q, pos: at.clone().sub(V3(0, -CH / 2, 0).applyQuaternion(q)) }; };
+    // dedos: de face para cima, a meio caminho entre o comprimento da carta e a direção do ombro até a casa (a mão
+    // não precisa entortar no punho para chegar longe); um só para a ação toda, então a carta não gira entre os dedos
+    const reachH = V3(contact.x - shoulder0[s].x, 0, contact.z - shoulder0[s].z).normalize();
+    const hintDir = faceUp ? along(qEnd).setY(0).normalize().add(reachH).normalize() : medial;
+    const hintFor = () => hintDir;
+    const pinchAt = (r) => frameFor(r.q, topOf(r.pos, r.q, 1), hintFor(r.q));
+    let th = faceUp ? 0.12 : 1.22;
+    // pousar: a borda presa fica erguida o bastante para a mão (em pinça) não encostar no tampo — medido nos pontos dela
+    if (faceUp) for (; th < 1.0; th += 0.03) { const f = pinchAt(tilted(th)); if (rig.handLow(s, f.p, f.q) >= table.top + GAP + 0.02) break; }
+    const rr = tilted(th), rel = pinchAt(rr), relRel = relOf(rel, rr.q);
+    // mostrar: na frente do rival, a caminho da casa, bem inclinada para a câmera
+    let shw = null, relShow = null;
+    if (faceUp) {
+      const c0 = vec(P.act.showAt, sx); if (sx * (pEnd.x - c0.x) > 0) c0.x += (pEnd.x - c0.x) * 0.35; // só puxa para o lado da mão
+      const r = tilted(P.act.showTilt, c0); shw = pinchAt(r); relShow = relOf(shw, r.q);
+    }
+    // cotovelo: o de cada fase vale para o lado da mão; quanto mais o alvo cruza para o outro lado do corpo, mais
+    // ele aponta para baixo (o "para fora e para trás" ficaria na linha do braço e jogaria o cotovelo no peito)
+    const pole = (a, x = null) => { const p = vec(a, sx); return x === null ? p : p.normalize().lerp(POLE_CROSS, ease((-sx * x + 0.1) / 0.8)).normalize(); };
+    const xShow = shw ? shw.p.x : null, xEnd = pEnd.x;
+    const keys = [
+      { dur: 0.42, sock: () => up(pluck(), 0, 0.3, 0.05), hand: HANDS.open, pole: pole(P.act.pluck), arc: 0.12, lead: 1.4 },
+      { dur: 0.2, sock: pluck, hand: rig.grips[s].pinch, pole: pole(P.act.pluck), at: () => {
+        const k = card(); grab = pluck(); rig.socket(s, sNow);
+        c.quat.copy(k.quat); c.pos.copy(k.pos); c.scale = k.scale;
+        c.rel0.copy(sNow.q).invert().multiply(k.quat);
+        c.off.copy(topOf(k.pos, k.quat, k.scale)).sub(sNow.p).applyQuaternion(tq.copy(sNow.q).invert()); c.offK = 1;
+        c.held = true; c.taken = true; res.taken();
+      } },
+      { dur: 0.3, sock: () => up(grab, -sx * 0.12, 0.5, 0.1), hand: rig.grips[s].pinch, pole: pole(P.act.pluck) },
+    ];
+    if (faceUp) keys.push(
+      { dur: 0.55, sock: () => shw, rel: relShow, pole: pole(P.act.show, xShow), hand: rig.grips[s].pinch, at: () => res.showing() },
+      { dur: Math.max(0.05, show), sock: () => up(shw, 0, 0.03, 0), rel: relShow, pole: pole(P.act.show, xShow), hand: rig.grips[s].pinch, at: () => res.shown() },
+    ); else { res.showing(); res.shown(); }
+    if (to) keys.push(
+      { dur: 0.5, sock: () => up(rel, 0, 0.38, -0.04), rel: relRel, pole: pole(P.act.place, xEnd), hand: rig.grips[s].pinch, arc: 0.1 },
+      { dur: 0.32, sock: () => rel, rel: relRel, pole: pole(P.act.place, xEnd), hand: rig.grips[s].pinch, at: () => {
+        c.held = false;
+        const slip = c.pos.clone().sub(contact.clone().sub(V3(0, -CH / 2, 0).applyQuaternion(c.quat)));
+        c.fall = { t: 0, dur: 0.2, q0: c.quat.clone(), q1: qEnd, contact, slip, endPos: pEnd };
+        res.released();
+      } },
+      { dur: 0.26, sock: () => up(rel, 0, 0.4, -0.25), hand: HANDS.open, pole: pole(P.act.place, xEnd) },
+    ); else keys.push(
+      { dur: 0.6, sock: () => up(shw, 0, 0.05, 0), rel: relShow, pole: pole(P.act.show, xShow), hand: rig.grips[s].pinch, at: () => h.letGo() },
+      { dur: 0.24, sock: () => up(shw, 0, 0.12, -0.15), hand: HANDS.open, pole: pole(P.act.show, xShow) },
+    );
+    keys.push({ dur: 0.6, arc: 0.3, lead: 1.6, at: () => res.done() });
+    const a = { s, keys, i: 0, t: 0, speed, from: null, card: c, homeP: null };
+    h.pose = (pos, quat) => { if (!c.held && !c.fall) return 0; pos.copy(c.pos); quat.copy(c.quat); return c.scale; };
+    h.letGo = () => { if (!c.done) { c.done = true; c.held = false; c.fall = null; res.released(); res.landed(); } };
+    // uma ação por mão: espera a anterior acabar
+    chain[s] = chain[s].then(() => { acts[s] = a; return h.done; }).then(() => { if (acts[s] === a) acts[s] = null; });
+    return h;
+  };
+
+  // tronco: inclinação, mais o quanto uma ação pede para alcançar (a diferença para o descanso da mão)
+  const shoulder0 = { L: V3(), R: V3() };
+  const need = (s, W) => {
+    const S0 = shoulder0[s], dx = W.x - S0.x, dz = W.z - S0.z;
+    return { yaw: P.reach.yaw * Math.atan2(dx, Math.max(0.3, dz)), lean: P.reach.lean * Math.max(0, Math.hypot(dx, dz) - P.reach.free) };
+  };
+  // folga do braço para a mesa (negativa = entra no tampo): o cotovelo, quando está em cima do tampo (perto da borda
+  // a exigência cai aos poucos: atrás dela ele pode descer), e o antebraço no ponto em que cruza a borda
+  // e do tronco: o cotovelo fica fora de uma elipse em volta do eixo quadril→pescoço (largura e fundura do corpo,
+  // mais o raio do cotovelo), no referencial do tronco deste quadro (ele gira e se inclina)
+  const cross = V3(), tA = V3(), tAx = V3(), tL = V3(), tF = V3(), tD = V3(); let tLen = 0;
+  const torsoFrame = () => {
+    if (!B.Torso || !B.Neck || !B.ShoulderL || !B.ShoulderR) return;
+    B.Torso.getWorldPosition(tA); tLen = B.Neck.getWorldPosition(tAx).sub(tA).length(); tAx.normalize();
+    B.ShoulderL.getWorldPosition(tL).sub(B.ShoulderR.getWorldPosition(tD)); tL.addScaledVector(tAx, -tL.dot(tAx)).normalize();
+    tF.crossVectors(tL, tAx);
+  };
+  const armClear = (E, W) => {
+    let c = E.y - (table.top + P.elbowGap - 1.5 * (1 - ease((E.z - table.edge + 1.0) / 0.55)));
+    if ((E.z - table.edge) * (W.z - table.edge) < 0) c = Math.min(c, cross.copy(E).lerp(W, (table.edge - E.z) / (W.z - E.z)).y - table.top - P.edgeGap);
+    if (tLen > 0) {
+      const d = tD.subVectors(E, tA), hh = d.dot(tAx);
+      if (hh > 0 && hh < tLen + 0.3) c = Math.min(c, (Math.hypot(d.dot(tL) / P.torso[0], d.dot(tF) / P.torso[1]) - 1) * P.torso[1]);
+    }
+    return c;
+  };
+  const qLean = Q(), qYaw = Q(), right = V3(), qOpp = Q();
+  const solve = (t = 0, k = 0) => {
+    let yaw = 0, extra = 0;
+    for (const s of SIDES) {
+      const a = acts[s]; if (!a?.homeP) continue;
+      const n1 = need(s, goal[s].p), n0 = need(s, a.homeP); yaw += n1.yaw - n0.yaw; extra += Math.max(0, n1.lean - n0.lean);
+    }
+    yaw = THREE.MathUtils.clamp(yaw, -P.reach.maxYaw, P.reach.maxYaw) * (1 - k); extra = Math.min(P.reach.maxLean, extra) * (1 - k);
+    const lean = P.lean + P.slump * k + extra;
+    // a inclinação e o giro se dividem entre tronco e peito (em torno do eixo lateral do rival); respiração no peito
     opp.updateMatrixWorld(true); right.set(1, 0, 0).applyQuaternion(opp.getWorldQuaternion(qOpp));
-    qLean.setFromAxisAngle(right, lean * 0.5 * P.w); rig.turnWorld(B.Torso, qLean);
-    qLean.setFromAxisAngle(right, (lean * 0.5 + Math.sin(t * 1.1) * 0.014 * (1 - k)) * P.w); rig.turnWorld(B.Chest, qLean);
-    SIDES.forEach((s, i) => {
-      const sx = i === 0 ? 1 : -1, a = armPose(sx, s, i === 0 ? g0 : g1, k);
-      rig.reach(s, { target: a.target, pole: a.pole, dir: a.dir, palm: a.palm, w: P.w });
-      rig.fingers(s, { curl: a.curl, thumb: a.thumb, w: P.w });
-    });
+    qYaw.setFromAxisAngle(UP, yaw * 0.5 * P.w);
+    rig.turnWorld(B.Torso, qLean.setFromAxisAngle(right, lean * 0.5 * P.w).premultiply(qYaw));
+    rig.turnWorld(B.Chest, qLean.setFromAxisAngle(right, (lean * 0.5 + Math.sin(t * 1.1) * 0.014 * (1 - k)) * P.w).premultiply(qYaw));
+    torsoFrame();
+    for (const s of SIDES) {
+      const g = goal[s];
+      diag[s] = rig.reach(s, { target: g.p, quat: g.q, pole: g.pole, w: P.w, clav: P.reach.clav * (1 - k), clear: k > 0.01 ? null : armClear });
+      rig.hand(s, g.hand, P.w);
+    }
   };
-  rig.update(0); solve();
+  rig.update(0); baseGoals(0); solve();
+  for (const s of SIDES) B[`UpperArm${s}`]?.getWorldPosition(shoulder0[s]);
 
   let head, faceU, headRest;
   const headBone = B.Head ?? B.Neck ?? null;
@@ -362,85 +769,92 @@ export function createRival(scene, look, { place, table, badgeMat }) {
   badge.position.copy(opp.worldToLocal(cp.clone())).add(V3(-0.72, 0.55, 0.98)); badge.rotation.x = -0.22; opp.add(badge);
   opp.updateMatrixWorld(true); cb?.attach(badge);
   // cabeça: o pivô (que duel.js gira) passa para o osso. TV: o giro vai direto; pessoas: encaram o jogador e,
-  // derrotadas, tombam para a frente
-  const qh = new THREE.Quaternion(), eh = new THREE.Euler();
+  // derrotadas, tombam para a frente. Numa ação, os olhos acompanham a mão (look = quanto, e para onde)
+  const qh = Q(), eh = new THREE.Euler(), gaze = { w: 0, yaw: 0, pitch: 0 }, hpos = V3();
   const turnHead = (dead) => {
     if (!headBone) return;
-    const r = head.rotation;
-    if (look.tv) eh.set(r.x, r.y, r.z);
-    else eh.set((r.x - 0.14) * 0.8 + LOOK_UP * (1 - dead) + dead * 0.55, r.y * 0.8, r.z * 0.8);
+    const r = head.rotation, w = gaze.w * (1 - dead);
+    if (look.tv) eh.set(r.x + w * gaze.pitch * 0.6, r.y + w * gaze.yaw * 0.6, r.z);
+    else eh.set(((r.x - 0.14) * 0.8 + LOOK_UP * (1 - dead)) * (1 - w) + w * gaze.pitch + dead * 0.55, r.y * 0.8 * (1 - w) + w * gaze.yaw, r.z * 0.8);
     headBone.quaternion.multiply(qh.setFromEuler(eh));
   };
   // Apoio na mesa, medido na malha deformada (sem chute):
-  //  - vivo: a altura do punho que faz mãos e mangas encostarem no tampo sem atravessá-lo;
+  //  - vivo: a altura do punho que faz mãos e mangas encostarem no tampo sem atravessá-lo; e o leque alto o
+  //    bastante para o braço esquerdo não encostar;
   //  - derrotado: quanto o tronco pode cair até encostar na borda (cada corpo tem o seu limite) e a altura das mãos.
   // A orientação das mãos é fixa no mundo, então uma medida por pose vale para sempre. Chamar de novo após mudar a pose.
   const over = (p) => p.z > table.edge; // só o que está em cima do tampo
   const tvLow = () => (look.tv ? new THREE.Box3().setFromObject(headBone ?? opp, true).min.y : Infinity);
-  const at = (k) => { rig.update(0); solve(0, 0, 0, k); head.rotation.set(0.14, 0, 0); turnHead(k); opp.updateMatrixWorld(true); };
-  const drop = () => { const low = rig.lowest(ARMS_ON_TABLE, over); return Number.isFinite(low) ? table.top + GAP - low : 0; };
+  const at = (k) => { rig.update(0); baseGoals(k); solve(0, k); head.rotation.set(0.14, 0, 0); turnHead(k); opp.updateMatrixWorld(true); };
+  const drop = (re = ARMS_ON_TABLE) => { const low = rig.lowest(re, over); return Number.isFinite(low) ? table.top + GAP - low : 0; };
   const plant = () => {
-    const keep = { hold: st.hold, carry: st.carry }; st.hold = 0; st.carry = { L: null, R: null };
+    const keep = st.hold; st.hold = 0;
     at(0); pose.hand[1] += drop();
-    st.hold = 1; at(0); pose.grip[1] += drop(); st.hold = 0; // leque: antebraços no tampo, sem atravessá-lo
+    st.hold = 1; at(0); pose.grip[1] += Math.max(0, drop(LEFT_ARM)); st.hold = 0;
     let a = 0, b = SLUMP_MAX;
     for (let i = 0; i < 7; i++) {
       pose.slump = (a + b) / 2; at(1);
       if (Math.min(rig.lowest(TRUNK, over), tvLow()) >= table.top + GAP) a = pose.slump; else b = pose.slump;
     }
     pose.slump = a; at(1); pose.deadLift += drop();
-    Object.assign(st, keep);
-    head.rotation.set(0, 0, 0); rig.update(0); solve();
+    st.hold = keep;
+    head.rotation.set(0, 0, 0); rig.update(0); baseGoals(0); solve();
   };
   plant();
-  const arms = [new THREE.Object3D(), new THREE.Object3D()];
-  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), ea = new THREE.Euler(), ZAX = V3(0, 0, 1), flat = V3();
-  const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-  let last = null, slump = 0;
+  // o leque deste quadro: a pinça da mão esquerda agora e o quanto ela está fora do plano (as cartas vão com a mão)
+  const fanNow = { p: V3(), q: Q(), dev: Q() };
+  const fanTrack = () => { rig.socket('L', fanNow); fanGoal(gFan); fanNow.dev.copy(fanNow.q).multiply(qa.copy(fanPlan.q).invert()); };
+  const qa = Q(), qb = Q(), ea = new THREE.Euler(), ZAX = V3(0, 0, 1), flat = V3();
+  fanTrack();
+  let last = null;
   return {
-    group: opp, head, face: faceU, arms, bones: B, rig, pose, plant, baseY, headRest, tv: !!look.tv,
+    group: opp, head, face: faceU, bones: B, rig, pose, plant, baseY, headRest, tv: !!look.tv, diag,
     fanScale: P.fan.scale,
-    /** quantas cartas o rival tem na mão: com alguma, as mãos seguram o leque; sem nenhuma, voltam ao tampo */
+    /** quantas cartas o rival tem na mão: com alguma, a mão esquerda segura o leque; sem nenhuma, volta ao tampo */
     holdCards(n) { st.cards = n; },
-    /**
-     * Lugar (pos, quat no mundo) da carta i de n no leque que o rival segura. Na derrota as cartas caem na mesa.
-     */
+    /** Lugar (pos, quat no mundo) da carta i de n no leque que o rival segura. Na derrota as cartas caem na mesa. */
     fanSlot(i, n, pos, quat) {
       const f = P.fan, k = i - (n - 1) / 2, step = n > 1 ? Math.min(f.step, f.arc / (n - 1)) : 0, phi = k * step;
-      // giram em volta do pé do leque, de costas para o jogador e inclinadas para trás
-      qa.setFromEuler(ea.set(f.tilt, Math.PI, 0)); quat.copy(qa).multiply(qb.setFromAxisAngle(ZAX, phi));
-      pos.set(-Math.sin(phi) * f.r, Math.cos(phi) * f.r, 0).applyQuaternion(qa).add(vec(P.grip, 1)); pos.z += i * 0.004;
-      if (slump > 0.001) { // derrotado: o leque cai, de face para baixo, na frente dele
+      // giram em volta do pé do leque (a pinça), de costas para o jogador; o leque inteiro segue a mão
+      quat.copy(fanNow.dev).multiply(qFan).multiply(qb.setFromAxisAngle(ZAX, phi));
+      pos.set(0, f.r, 0).applyQuaternion(quat).add(fanNow.p); pos.z += i * 0.004;
+      if (st.slump > 0.001) { // derrotado: o leque cai, de face para baixo, na frente dele
+        const e = ease(st.slump * 1.4);
         flat.set(k * 0.22, table.top + 0.012 + i * 0.003, table.edge + 0.95 + Math.abs(k) * 0.03);
-        pos.lerp(flat, smooth(slump * 1.4)); quat.slerp(qb.setFromEuler(ea.set(Math.PI / 2, 0, -phi * 0.6)), smooth(slump * 1.4));
+        pos.lerp(flat, e); quat.slerp(qa.setFromEuler(ea.set(Math.PI / 2, 0, -phi * 0.6)), e);
       }
       return pos;
     },
-    /**
-     * Uma mão vai até `to` (Vector3 ou função que devolve um, no mundo; segue o ponto enquanto ele se mexe), fica e volta.
-     * delay = espera antes de sair; a = ida, h = parada, b = volta (segundos). side: 'L' | 'R' (sem lado: a mão do
-     * lado do ponto). Devolve o lado.
-     */
-    reachTo(to, { delay = 0, a = 0.26, h = 0.3, b = 0.42, side } = {}) {
-      const get = typeof to === 'function' ? to : () => to;
-      const s = side ?? (get().x >= 0 ? 'L' : 'R'), prev = st.carry[s], w = prev?.w ?? 0;
-      st.carry[s] = { get, a, h, b, w, t: w > 0 ? a * w : -delay };
-      return s;
-    },
-    // a cada quadro: animação de base, pose da mesa (IK) e a cabeça
+    playCard,
+    /** alguma mão no meio de uma ação? */
+    busy() { return !!(acts.L || acts.R); },
+    // a cada quadro: animação de base, alvos das mãos (mesa, leque, ação), IK, cartas presas e a cabeça
     tick(t) {
       const dt = last === null ? 0 : Math.min(0.1, Math.max(0, t - last)); last = t;
       rig.update(dt);
       opp.updateMatrixWorld(true);
-      slump += (faceU.uDead.value - slump) * Math.min(1, dt * 1.6);
+      st.slump += (faceU.uDead.value - st.slump) * Math.min(1, dt * 1.6);
       st.hold += ((st.cards > 0 ? 1 : 0) - st.hold) * Math.min(1, dt * 3);
-      for (const s of SIDES) {
-        const c = st.carry[s]; if (!c) continue;
-        c.t += dt; c.w = c.t < 0 ? c.w : c.t < c.a ? Math.max(c.w, smooth(c.t / c.a)) : c.t < c.a + c.h ? 1 : smooth(1 - (c.t - c.a - c.h) / c.b);
-        if (c.t >= c.a + c.h + c.b) st.carry[s] = null;
+      baseGoals(st.slump);
+      for (const s of SIDES) if (acts[s] && !stepAct(acts[s], dt)) { acts[s].homeP = null; }
+      // a mão direita, depois de pegar a carta, passa para o lado do leque: a esquerda sobe e recua até a direita voltar
+      // (no pegar o leque fica onde está)
+      const aR = acts.R, crossing = aR?.card?.taken ? ease((goal.R.p.x - P.grip[0] + 0.5) / 0.6) : 0;
+      st.yieldK += (crossing - st.yieldK) * Math.min(1, dt * 4);
+      if (st.yieldK > 0.001) goal.L.p.add(tmp.set(...P.fanYield).multiplyScalar(st.yieldK * st.hold * (1 - st.slump)));
+      solve(t, st.slump);
+      for (const s of SIDES) if (acts[s]) cardStep(acts[s], dt);
+      // o leque segue a pinça esquerda
+      fanTrack();
+      // os olhos acompanham a mão que age
+      const a = acts.R ?? acts.L;
+      if (a?.card && !a.card.done) {
+        headBone?.getWorldPosition(hpos); rig.socket(a.s, sNow);
+        const d = sNow.p.sub(hpos);
+        gaze.yaw = Math.atan2(d.x, Math.max(0.2, d.z)) * 0.7; gaze.pitch = Math.atan2(-d.y, Math.hypot(d.x, d.z)) * 0.75;
       }
-      solve(Math.min(1, -arms[0].rotation.x * 4.5), Math.min(1, -arms[1].rotation.x * 4.5), t, slump);
-      turnHead(slump);
+      gaze.w += ((a?.card && !a.card.done ? 0.85 : 0) - gaze.w) * Math.min(1, dt * 4);
+      turnHead(st.slump);
     },
   };
 }

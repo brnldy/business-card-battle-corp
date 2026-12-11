@@ -26,6 +26,9 @@ const COL = { play: TH.glow.play, pick: TH.glow.pick, picked: 0xff5a3c, foe: 0xf
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const qEuler = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 const Q_UP = qEuler(-Math.PI / 2, 0, 0), Q_DOWN = qEuler(Math.PI / 2, 0, 0), Q_DEF = qEuler(-Math.PI / 2, Math.PI / 2, 0);
+const Q_DOWN_OP = qEuler(Math.PI / 2, Math.PI, 0); // virada na mesa do rival: o topo para o lado dele (como ele a deitou)
+const until = (p, ms) => Promise.race([p, wait(ms)]); // espera a mão do rival, com prazo (nunca trava a linha do tempo)
+const OPP_HAND_SPEED = 1.5; // a mão do rival joga um pouco mais rápido que o tempo de ensaio do laboratório
 const cardGeo = new THREE.PlaneGeometry(CARD.w, CARD.h);
 const glowGeo = new THREE.PlaneGeometry(CARD.w / 0.8, CARD.h / 0.8);
 const hitGeo = new THREE.PlaneGeometry(CARD.w * 1.05, CARD.h * 1.7).translate(0, -CARD.h * 0.33, 0);
@@ -186,10 +189,12 @@ export class Duel {
     if (p.kind === 'show') {
       T.copy(cam.localToWorld(V(p.x ?? 0, 0.1, -3.1))); c.tQuat.copy(cam.quaternion); c.tScale = 1.5; c.emissive = 0.78; return;
     }
+    if (p.kind === 'held') { // na mão do rival (characters.js playCard): vai onde a pinça leva, sem atraso
+      const sc = p.act.pose(T, c.tQuat); c.tScale = sc || c.scale; c.emissive = 0.5;
+      return;
+    }
     if (p.kind === 'cr' || p.kind === 'fx') {
-      const row = p.kind === 'cr' ? (p.side === ME ? LAYOUT.myCr : LAYOUT.oppCr) : (p.side === ME ? LAYOUT.myFx : LAYOUT.oppFx);
-      T.set(row[p.idx].x, 0.014, row[p.idx].z);
-      c.tQuat.copy(p.faceDown ? Q_DOWN : p.mode === 'DEF' ? Q_DEF : Q_UP);
+      this.slotPose(p, T, c.tQuat);
       if (this.hoverUid === c.uid && !this.busy) T.y += 0.07;
       return;
     }
@@ -222,6 +227,13 @@ export class Duel {
       if (!drag) T.copy(cam.localToWorld(pos)); else T.copy(pos);
       c.tQuat.copy(cam.quaternion).multiply(qEuler(0, 0, roll)); c.tScale = sc;
     }
+  }
+  /** onde fica uma carta numa casa da mesa (cr/fx): posição e giro */
+  slotPose(p, pos = V(), quat = new THREE.Quaternion()) {
+    const row = p.kind === 'cr' ? (p.side === ME ? LAYOUT.myCr : LAYOUT.oppCr) : (p.side === ME ? LAYOUT.myFx : LAYOUT.oppFx);
+    pos.set(row[p.idx].x, 0.014, row[p.idx].z);
+    quat.copy(p.faceDown ? (p.side === OP ? Q_DOWN_OP : Q_DOWN) : p.mode === 'DEF' ? Q_DEF : Q_UP);
+    return { pos, quat };
   }
   dragPoint(cam) {
     // ponto no plano 1.2 acima da mesa sob o cursor
@@ -274,10 +286,20 @@ export class Duel {
           await wait(D(650));
           break;
         case 'summon': {
-          const c = this.ensureCard(e.uid, e.player);
-          if (e.player === OP) { this.oppTake(c); c.place = { kind: 'show', x: 0 }; c.hop = 1; c.hopH = 0.3; sfx('card'); this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} invocou em ${e.mode === 'ATK' ? 'ataque' : 'defesa'}.`] }); await wait(D(900)); }
-          rel(e.uid, { hop: 0.9 }); sfx('whoosh'); if (e.player === OP) this.oppPut(c);
-          await wait(D(300));
+          const c = this.ensureCard(e.uid, e.player), pl = next.get(e.uid);
+          const detail = () => this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} invocou em ${e.mode === 'ATK' ? 'ataque' : 'defesa'}.`] });
+          // o rival tira a carta do leque, mostra e pousa na casa (em defesa: pousa e depois gira, como quem vira a carta)
+          const act = e.player === OP ? this.oppPlay(c, pl, { faceUp: true, show: 0.9 }) : null;
+          if (act) {
+            await until(act.taken, D(3000)); sfx('card'); detail();
+            await until(act.landed, D(6000)); act.letGo();
+            rel(e.uid, { noHop: true }); sfx('place');
+            if (pl?.mode === 'DEF') await wait(D(220));
+          } else {
+            if (e.player === OP) { c.place = { kind: 'show', x: 0 }; c.hop = 1; c.hopH = 0.3; sfx('card'); detail(); await wait(D(900)); }
+            rel(e.uid, { hop: 0.9 }); sfx('whoosh');
+            await wait(D(300));
+          }
           const p = this.zonePos('cr', e.player, e.zone);
           sfx('summon'); this.bump(0.16); this.lampKick(0.5);
           this.puff(p, 26, [0.75, 0.72, 0.6]);
@@ -321,22 +343,37 @@ export class Duel {
           break;
         }
         case 'trapSet': {
-          if (e.player === OP) { const c = this.cards.get(e.uid); if (c) this.oppCarry(c); }
-          rel(e.uid, { hop: 0.7 }); sfx('whoosh'); await wait(D(320)); sfx('trapSet'); this.bump(0.06);
+          // o rival deita a carta virada na casa, sem mostrar a face
+          const c = this.cards.get(e.uid), act = c && e.player === OP ? this.oppPlay(c, next.get(e.uid), { faceUp: false }) : null;
+          if (act) { await until(act.taken, D(3000)); sfx('card'); await until(act.landed, D(6000)); act.letGo(); rel(e.uid, { noHop: true }); }
+          else { rel(e.uid, { hop: 0.7 }); sfx('whoosh'); await wait(D(320)); }
+          sfx('trapSet'); this.bump(0.06);
           this.puff(this.zonePos('fx', e.player, e.zone), 10, [0.6, 0.6, 0.5]);
           await wait(D(200));
           break;
         }
         case 'effectPlayed': {
-          const c = this.ensureCard(e.uid, e.player);
-          if (e.player === OP) { this.oppTake(c); this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} usou este efeito.`] }); }
+          const c = this.ensureCard(e.uid, e.player), pl = next.get(e.uid), stays = pl?.kind === 'fx';
+          const detail = () => this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} usou este efeito.`] });
+          // o rival mostra o efeito na mão; se ele fica na mesa, pousa na casa; se não, a carta se desfaz na mão dele
+          const act = e.player === OP ? this.oppPlay(c, stays ? pl : null, { faceUp: true, show: 0.9 }) : null;
+          if (act) {
+            await until(act.taken, D(3000)); sfx('card'); detail();
+            await until(act.showing, D(3000));
+            sfx('effect'); this.sparkle(c.group.position, [0.6, 1, 0.85], 34); this.pulse('uAberr', 0.006, 500);
+            if (e.cardId === 'BCB-003') await this.frost.set(this.frostLevel());           // ar no 16: a tela congela e trinca
+            if (stays) { await until(act.landed, D(6000)); act.letGo(); rel(e.uid, { noHop: true }); sfx('place'); }
+            else { await until(act.shown, D(3000)); await this.dissolve(c, 0, 1, D(380)); act.letGo(); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
+            break;
+          }
+          if (e.player === OP) detail();
           c.place = { kind: 'show', x: 0 }; c.hop = 1; c.hopH = 0.3;
           sfx('effect'); await wait(D(360));
           this.sparkle(c.group.position, [0.6, 1, 0.85], 34); this.pulse('uAberr', 0.006, 500);
           if (e.cardId === 'BCB-003') await this.frost.set(this.frostLevel());           // ar no 16: a tela congela e trinca
           await wait(D(700));
           if (next.get(e.uid)?.kind === 'dead') { await this.dissolve(c, 0, 1, D(380)); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
-          else { rel(e.uid, { hop: 0.6 }); if (e.player === OP && next.get(e.uid)?.kind === 'fx') this.oppPut(c); await wait(D(380)); sfx('place'); }
+          else { rel(e.uid, { hop: 0.6 }); await wait(D(380)); sfx('place'); }
           break;
         }
         case 'trapTriggered': {
@@ -533,12 +570,20 @@ export class Duel {
     const z0 = side === ME ? 1 : -1;
     for (let i = 0; i < 70; i++) this.particles.emit({ x: (Math.random() - 0.5) * 5, y: 1.2 + Math.random() * 1.6, z: z0 + (Math.random() - 0.5) * 2.2, vx: (Math.random() - 0.5) * 0.4, vy: -0.6 - Math.random() * 0.7, vz: (Math.random() - 0.5) * 0.3, r: 0.8, g: 0.95, b: 1, size: 0.022, life: 1.2 + Math.random() * 1.2, floor: 0.02, drag: 0.3 });
   }
-  /** o rival tira a carta do leque: a mão vai até onde a carta está e volta (a carta sai para ser mostrada) */
-  oppTake(c) { this.R.opp.reachTo(c.group.position.clone(), { a: 0.2, h: 0.08, b: 0.36 }); this.oppTalk = 1; this.oppNod = 1; }
-  /** o rival põe a carta no lugar dela na mesa: a mão desce sobre o destino e fica um instante */
-  oppPut(c) { this.R.opp.reachTo(() => c.tPos, { delay: 0.12, a: 0.3, h: 0.36, b: 0.45 }); }
-  /** o rival leva a carta do leque até a mesa (carta virada: sem mostrar), com a mão em cima dela o caminho todo */
-  oppCarry(c) { this.R.opp.reachTo(() => c.group.position, { a: 0.22, h: 0.5, b: 0.45 }); this.oppTalk = 1; }
+  /**
+   * O rival joga uma carta do leque com a mão direita (characters.js playCard): pega, mostra (faceUp) e pousa na casa
+   * `pl` (cr/fx), ou, sem casa, segura a carta até ela sumir (letGo). Enquanto a mão cuida dela, a carta é 'held' e
+   * segue a pinça. Em defesa ela é pousada em pé e gira na mesa depois. Devolve a ação, ou null se a carta não está
+   * no leque (aí o duelo usa a animação antiga).
+   */
+  oppPlay(c, pl, { faceUp = true, show = 0.9 } = {}) {
+    if (c.place?.kind !== 'hand' || c.place.side !== OP || this.over) return null;
+    const to = pl && (pl.kind === 'cr' || pl.kind === 'fx') ? this.slotPose(pl.mode === 'DEF' ? { ...pl, mode: 'ATK' } : pl) : null;
+    const act = this.R.opp.playCard({ card: () => ({ pos: c.pos, quat: c.quat, scale: c.scale }), to, faceUp, show, speed: settings.get().speed * OPP_HAND_SPEED });
+    act.taken.then(() => { if (c.place?.kind === 'hand') { c.place = { kind: 'held', act, faceUp }; c.hop = 0; } });
+    this.oppTalk = 1; this.oppNod = 1;
+    return act;
+  }
   project(v) {
     const p = v.clone().project(this.R.camera), k = this.gfx.u.uBarrel.value;
     let ux = p.x * 0.5 + 0.5, uy = p.y * 0.5 + 0.5;
@@ -908,6 +953,7 @@ export class Duel {
     const s = this.state;
     if (p.kind === 'hand' && p.side === OP) return { faceDown: true, notes: [`Mão de ${this.names[OP]}: ${p.n} carta${p.n > 1 ? 's' : ''}.`] };
     if (p.kind === 'fx' && p.faceDown && p.side === OP) return { faceDown: true, notes: ['Armadilha do rival: dispara no seu ataque.'] };
+    if (p.kind === 'held') return p.faceUp ? { cardId: c.cardId, where: 'show', owner: 'opp', notes: [`Na mão de ${this.names[OP]}.`] } : { faceDown: true, notes: [`${this.names[OP]} está baixando uma carta virada.`] };
     const owner = p.side === ME ? 'me' : 'opp';
     if (p.kind === 'hand') {
       const playable = this.legal.some((a) => PLAY_TYPES.has(a.type) && this.cardIndex.get(a.uid) === c.cardId);
@@ -972,12 +1018,14 @@ export class Duel {
       }
     }
     // cartas (e quantas o rival segura: com alguma na mão, ele segura o leque)
+    // o rival antes das cartas: o leque e a carta na mão dele saem da pose deste quadro
     let oppHeld = 0; for (const c of this.cards.values()) if (c.place?.kind === 'hand' && c.place.side === OP) oppHeld++;
     this.R.opp.holdCards(oppHeld);
+    R.opp.group.position.y = R.opp.baseY + Math.sin(t * 1.1) * 0.03; R.opp.tick(t);
     for (const c of this.cards.values()) {
       if (c.place?.kind !== 'free') this.targetFor(c, cam);
       const isHand = c.place?.kind === 'hand' && c.place.side === ME;
-      const k = 1 - Math.exp(-dt * (isHand ? 16 : 11));
+      const k = c.place?.kind === 'held' ? 1 : 1 - Math.exp(-dt * (isHand ? 16 : 11));
       c.pos.lerp(c.tPos, k); c.quat.slerp(c.tQuat, k); c.scale += (c.tScale - c.scale) * k;
       if (c.hop > 0) c.hop = Math.max(0, c.hop - dt * 2.6);
       const hopY = Math.sin((1 - c.hop) * Math.PI) * c.hopH * (c.hop > 0 ? 1 : 0);
@@ -1003,7 +1051,6 @@ export class Duel {
     // o Rival: respiração, olhar, humor
     const o = R.opp, f = o.face;
     const myT = this.active && this.state?.active === ME;
-    o.group.position.y = o.baseY + Math.sin(t * 1.1) * 0.03; o.tick(t);
     const think = this.active ? (this.thinking && !this.over ? 1 : 0) : (Math.sin(t * 0.45) > 0.72 ? 1 : 0);
     f.uThink.value += (think - f.uThink.value) * Math.min(1, dt * 6);
     this.blinkT -= dt; if (this.blinkT < 0) { this.blinkT = 1.5 + Math.random() * 4; tween(160, (k, raw) => { f.uBlink.value = Math.sin(raw * Math.PI); }, ease.lin); }
