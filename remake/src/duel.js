@@ -28,7 +28,7 @@ const qEuler = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(
 const Q_UP = qEuler(-Math.PI / 2, 0, 0), Q_DOWN = qEuler(Math.PI / 2, 0, 0), Q_DEF = qEuler(-Math.PI / 2, Math.PI / 2, 0);
 const Q_DOWN_OP = qEuler(Math.PI / 2, Math.PI, 0); // virada na mesa do rival: o topo para o lado dele (como ele a deitou)
 const until = (p, ms) => Promise.race([p, wait(ms)]); // espera a mão do rival, com prazo (nunca trava a linha do tempo)
-const OPP_HAND_SPEED = 1.5; // a mão do rival joga um pouco mais rápido que o tempo de ensaio do laboratório
+const OPP_HAND_SPEED = 1.7; // a mão do rival joga mais rápido que o tempo de ensaio do laboratório (pega → pousa em ~1,4 s)
 const cardGeo = new THREE.PlaneGeometry(CARD.w, CARD.h);
 const glowGeo = new THREE.PlaneGeometry(CARD.w / 0.8, CARD.h / 0.8);
 const hitGeo = new THREE.PlaneGeometry(CARD.w * 1.05, CARD.h * 1.7).translate(0, -CARD.h * 0.33, 0);
@@ -289,7 +289,7 @@ export class Duel {
           const c = this.ensureCard(e.uid, e.player), pl = next.get(e.uid);
           const detail = () => this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} invocou em ${e.mode === 'ATK' ? 'ataque' : 'defesa'}.`] });
           // o rival tira a carta do leque, mostra e pousa na casa (em defesa: pousa e depois gira, como quem vira a carta)
-          const act = e.player === OP ? this.oppPlay(c, pl, { faceUp: true, show: 0.9 }) : null;
+          const act = e.player === OP ? this.oppPlay(c, pl, { faceUp: true, show: 0.55 }) : null;
           if (act) {
             await until(act.taken, D(3000)); sfx('card'); detail();
             await until(act.landed, D(6000)); act.letGo();
@@ -356,7 +356,7 @@ export class Duel {
           const c = this.ensureCard(e.uid, e.player), pl = next.get(e.uid), stays = pl?.kind === 'fx';
           const detail = () => this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} usou este efeito.`] });
           // o rival mostra o efeito na mão; se ele fica na mesa, pousa na casa; se não, a carta se desfaz na mão dele
-          const act = e.player === OP ? this.oppPlay(c, stays ? pl : null, { faceUp: true, show: 0.9 }) : null;
+          const act = e.player === OP ? this.oppPlay(c, stays ? pl : null, { faceUp: true, show: 0.55 }) : null;
           if (act) {
             await until(act.taken, D(3000)); sfx('card'); detail();
             await until(act.showing, D(3000));
@@ -576,7 +576,7 @@ export class Duel {
    * segue a pinça. Em defesa ela é pousada em pé e gira na mesa depois. Devolve a ação, ou null se a carta não está
    * no leque (aí o duelo usa a animação antiga).
    */
-  oppPlay(c, pl, { faceUp = true, show = 0.9 } = {}) {
+  oppPlay(c, pl, { faceUp = true, show = 0.55 } = {}) {
     if (c.place?.kind !== 'hand' || c.place.side !== OP || this.over) return null;
     const to = pl && (pl.kind === 'cr' || pl.kind === 'fx') ? this.slotPose(pl.mode === 'DEF' ? { ...pl, mode: 'ATK' } : pl) : null;
     const act = this.R.opp.playCard({ card: () => ({ pos: c.pos, quat: c.quat, scale: c.scale }), to, faceUp, show, speed: settings.get().speed * OPP_HAND_SPEED });

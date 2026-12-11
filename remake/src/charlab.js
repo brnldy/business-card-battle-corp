@@ -84,7 +84,7 @@ async function boot() {
   setLook(new URLSearchParams(location.search).get('look') ?? 'barba');
   window.addEventListener('resize', resize); resize();
   $('msg').textContent = 'arraste para girar · roda para aproximar · botão direito para mover';
-  window.__LAB__ = { R, setLook, setCam, playClip, setCards, playCard, controls, dead: (d = 1) => { R.opp.face.uDead.value = d; R.opp.face.uOn.value = d ? 0.25 : 1; } };
+  window.__LAB__ = { R, setLook, setCam, playClip, setCards, playCard, controls, advance, realtime: () => { clock.manual = false; }, dead: (d = 1) => { R.opp.face.uDead.value = d; R.opp.face.uOn.value = d ? 0.25 : 1; } };
   requestAnimationFrame(loop);
 }
 function setLook(k) {
@@ -135,7 +135,7 @@ function playCard(kind = 'up', speed = 1, at = -1) {
   if (kind !== 'gone' && !slot) return null;
   const c = hand[hand.length - 1]; c.slot = slot;
   const to = slot ? { pos: new THREE.Vector3(slot.x, 0.014, slot.z), quat: (kind === 'down' ? Q_DOWN_OP : Q_UP).clone() } : null;
-  c.act = R.opp.playCard({ card: () => ({ pos: c.mesh.position, quat: c.mesh.quaternion, scale: c.mesh.scale.x }), to, faceUp: kind !== 'down', show: 0.9, speed });
+  c.act = R.opp.playCard({ card: () => ({ pos: c.mesh.position, quat: c.mesh.quaternion, scale: c.mesh.scale.x }), to, faceUp: kind !== 'down', show: 0.55, speed });
   c.act.taken.then(() => { c.state = 'held'; setCount(); });
   if (kind === 'gone') c.act.shown.then(() => setTimeout(() => { c.act.letGo(); R.scene.remove(c.mesh); cards.splice(cards.indexOf(c), 1); }, 450 / speed));
   else c.act.landed.then(() => { c.state = 'table'; c.tPos.copy(to.pos); c.tQuat.copy(to.quat); });
@@ -157,10 +157,24 @@ function resize() {
   gfx.resize(); R.camera.aspect = gfx.w / gfx.h; R.camera.updateProjectionMatrix();
   R.dust.material.uniforms.uScale.value = gfx.pointScale;
 }
+// relógio: normalmente o da tela; em modo manual (testes, fotos quadro a quadro) o tempo só anda por advance()
+const clock = { manual: false, t: 0 };
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!clock.manual) { clock.t = now / 1000; step(dt, clock.t); }
+  controls.update();
+  if (post) gfx.render(R.scene, R.camera);
+  else { gfx.renderer.setRenderTarget(null); gfx.renderer.clear(); gfx.renderer.render(R.scene, R.camera); }
+}
+/** relógio manual: para o tempo da tela e anda `sec` segundos em passos fixos (a cena é desenhada no próximo quadro) */
+function advance(sec, h = 1 / 60) {
+  clock.manual = true;
+  for (let k = Math.round(sec / h); k > 0; k--) { clock.t += h; step(h, clock.t); }
+  return clock.t;
+}
+function step(dt, t) {
   timeUniform.value = t; updateTweens(dt * 1000);
   const o = R.opp;
   o.group.position.y = o.baseY + Math.sin(t * 1.1) * 0.03;
@@ -170,8 +184,5 @@ function loop(now) {
   updateCards(dt);
   R.crtLight.position.set(o.group.position.x, o.group.position.y + o.headRest.y + 1.2, o.group.position.z + 2.4);
   R.crtLight.intensity = 4 * (o.tv ? 1 : 0.25);
-  controls.update();
-  if (post) gfx.render(R.scene, R.camera);
-  else { gfx.renderer.setRenderTarget(null); gfx.renderer.clear(); gfx.renderer.render(R.scene, R.camera); }
 }
 boot();
