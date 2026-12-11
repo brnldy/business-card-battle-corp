@@ -241,13 +241,13 @@ function clearSweep(P, s, A, B, J0, J1, T0, T1, { lift = 0.04, up = false, tw = 
 /**
  * Onde a mão solta a carta jogada (espaço de root): a carta deitada, no ângulo da casa, 10 cm acima do tampo, à
  * frente do ombro direito e com o braço quase estendido (o punho a ~85% do alcance): quem joga uma carta estica o
- * braço para a frente, na direção da casa (no máximo 25° para o lado: o cotovelo fica do lado do corpo, não cruza
+ * braço para a frente, na direção da casa (no máximo 15° para o lado: o cotovelo fica do lado do corpo, não cruza
  * o peito). A carta faz o resto sozinha; nunca passa da casa.
  */
 export function tossPose(perf, place) {
   const ch = perf.ch, J = ch.J, tb = ch.stance.table, S = J.pos(J.bones.UpperArmR), reach = ch.rig.arms.R.reach;
   const y = tb.top + 0.1, dy = y - S.y;
-  const ang = clamp(Math.atan2(place.p.x - S.x, place.p.z - S.z), -25 * D, 25 * D);
+  const ang = clamp(Math.atan2(place.p.x - S.x, place.p.z - S.z), -15 * D, 15 * D);
   // a carta fica ~10 cm além do punho (mão + meia carta)
   const hor = Math.sqrt(Math.max(0.01, (0.85 * reach) ** 2 - dy * dy)) + 0.1;
   const p = V3(S.x + Math.sin(ang) * hor, y, S.z + Math.cos(ang) * hor);
@@ -391,12 +391,16 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
     }
     let bp = { cp: 0, beta: 0, lift: 0, ang: null };
     if (toss) {
-      // soltura no ar, com a carta deitada: só sobe se algum dedo passasse de 3 cm acima do tampo
-      const g0 = gripForCard(rel0.p, rel0.q, c);
-      let low = Infinity; for (const v of pts) low = Math.min(low, v.clone().applyQuaternion(g0.q).y + g0.p.y);
-      const lift = Math.max(0, tb.top + 0.03 - low);
-      const rP = costOf(tReach, gripForCard(rel0.p.clone().add(V3(0, lift, 0)), rel0.q, c));
-      bp = { cp: rP.cost + 40 * lift * lift, beta: 0, lift, ang: rP.ang };
+      // soltura no ar: a carta pode sair inclinada (bico para baixo, β) — deita no voo; segurar uma carta deitada
+      // pela borda com o braço esticado dobra o punho. Só sobe se algum dedo passasse de 3 cm acima do tampo.
+      for (const beta of [0, 20 * D, 40 * D]) {
+        const q = tiltedPlace(rel0.p, rel0.q, beta).q, g0 = gripForCard(rel0.p, q, c);
+        let low = Infinity; for (const v of pts) low = Math.min(low, v.clone().applyQuaternion(g0.q).y + g0.p.y);
+        const lift = Math.max(0, tb.top + 0.03 - low);
+        const rP = costOf(tReach, gripForCard(rel0.p.clone().add(V3(0, lift, 0)), q, c));
+        const cp = rP.cost + 40 * lift * lift + 0.3 * beta * beta;
+        if (!bp.ang || cp < bp.cp) bp = { cp, beta, lift, ang: rP.ang };
+      }
     } else if (place) {
       bp = null;
       for (const beta of TILTS) {
@@ -428,7 +432,7 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
   const graspPose = (k = cardLive()) => gripForCard(k.p, k.q, grip);
   // pré-pegada: a pinça `d` acima da borda de cima da carta, ao longo dela
   const pre = (pose, d, k = cardLive()) => ({ p: pose.p.clone().addScaledVector(V3(0, 1, 0).applyQuaternion(k.q), d), q: pose.q.clone() });
-  const release = toss ? { p: rel0.p.clone(), q: rel0.q.clone() } : place ? tiltedPlace(place.p, place.q, best.beta) : null;
+  const release = toss ? { p: rel0.p.clone(), q: tiltedPlace(rel0.p, rel0.q, best.beta).q } : place ? tiltedPlace(place.p, place.q, best.beta) : null;
   if (release) release.p.y += best.lift;
   const placeGrip = release ? gripForCard(release.p, release.q, gripP) : null;
   const hoverGrip = placeGrip ? { p: placeGrip.p.clone().add(V3(0, 0.07, 0)), q: placeGrip.q.clone() } : null;
@@ -548,11 +552,12 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
         this.A = ch.hands.R.gripNow(); e.p.copy(this.A.p); e.q.copy(this.A.q); this.T0 = trunkCopy(P.trunk);
         // ponto de controle da curva: ao longo da carta, para fora do leque (a saída é na direção da carta)
         this.C = this.A.p.clone().addScaledVector(V3(0, 1, 0).applyQuaternion(e.held[0].obj.quaternion), 0.09);
-        // o tronco fica onde está: quem leva a carta é o braço (a soltura é perto do corpo); a postura de chegada
-        // é a do IK com este tronco
-        const key = P.poseFor(this.T0, { R: { grip: placeGrip }, L: P.effTarget('L') }, { mode: 'global', samples: 24, apply: false });
+        // o tronco volta ao neutro (ele se inclinou para alcançar o leque) junto com a mão, no mesmo passo dela,
+        // nunca antes: quem leva a carta é o braço, que estica para a frente (a soltura é medida com o tronco reto)
+        this.T1 = trunkLerp(this.T0, trunkZero(), 1);
+        const key = P.poseFor(this.T1, { R: { grip: placeGrip }, L: P.effTarget('L') }, { mode: 'global', samples: 24, apply: false });
         this.J0 = armPosture(e.sol); this.J1 = armPosture(key.sol.R);
-        const sw = clearSweep(P, 'R', this.A, placeGrip, this.J0, this.J1, this.T0, this.T0, { lift: 0, tw: [0, 1] });
+        const sw = clearSweep(P, 'R', this.A, placeGrip, this.J0, this.J1, this.T0, this.T1, { lift: 0, tw: [0, 1] });
         this.J1 = sw.J1; this.tw = sw.tw;
         this.rf = fanItem ? refan(P, T(0.35)) : null;
         const h = e.held[0]; this.h0 = { p: h.p.clone(), q: h.q.clone() }; this.dpsi = gripP.psi - grip.psi;
@@ -566,6 +571,7 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
         // depois a mão sai)
         e.q.slerpQuaternions(this.A.q, placeGrip.q, u);
         if (this.J0 && this.J1) e.joint = postureLerp(this.J0, this.J1, clamp((u - this.tw[0]) / (this.tw[1] - this.tw[0]), 0, 1), e.joint ?? undefined);
+        trunkLerp(this.T0, this.T1, u, P.trunk);
         this.rf?.frame(P, s);
         // a carta assenta na pegada planejada e gira na pinça até a pegada de soltar
         const h = e.held[0], st = mj(seg(s, 0, 0.3)), r = Q().setFromAxisAngle(V3(0, 0, 1), this.dpsi * u);
