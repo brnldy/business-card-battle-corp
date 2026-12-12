@@ -325,7 +325,7 @@ export class Performer {
     if (tb) {
       // ponto sob o meio dos dedos: na frente do ombro, um palmo depois da borda; a altura sai da malha da mão
       // relaxada nessa orientação (o ponto mais baixo dela 2 mm acima do tampo: a mão pousa, não afunda nem flutua)
-      const p = this.seated ? V3(sg * 0.15, 0, tb.edge + 0.13) : V3(sg * 0.17, 0, Math.max(tb.edge + 0.06, this.front + 0.22));
+      const p = this.seated ? V3(sg * 0.15, 0, tb.edge + 0.18) : V3(sg * 0.17, 0, Math.max(tb.edge + 0.06, this.front + 0.22));
       // derrotado (slumped 0..1): as mãos escorregam para a frente e um pouco para fora
       if (this.slumped) p.add(V3(sg * 0.05 * this.slumped, 0, 0.13 * this.slumped));
       const fingers = V3(-sg * 0.35, -0.22, 1).normalize(), palm = V3(-sg * 0.25, -1, 0.1).normalize();

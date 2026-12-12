@@ -248,12 +248,12 @@ function clearSweep(P, s, A, B, J0, J1, T0, T1, { lift = 0.04, up = false, tw = 
  */
 export function tossPose(perf, place) {
   const ch = perf.ch, J = ch.J, tb = ch.stance.table, S = J.pos(J.bones.UpperArmR), reach = ch.rig.arms.R.reach;
-  const p = V3(clamp(place.p.x, S.x - 0.08, S.x + 0.2), tb.top + 0.08, Math.max(tb.edge + 0.05, place.p.z - 0.03));
+  const p = V3(clamp(place.p.x, S.x - 0.08, S.x + 0.22), tb.top + 0.08, Math.max(tb.edge + 0.05, place.p.z - 0.03));
   // a pinça fica ~10 cm além do punho: o punho no máximo a 92% do alcance
   const d = p.clone().sub(S), lim = 0.92 * reach + 0.1;
   if (d.length() > lim) p.copy(S).addScaledVector(d, lim / d.length());
   const dir = V3(p.x - S.x, 0, p.z - S.z).normalize();
-  const q = J.handQuat('R', dir.setY(-0.2).normalize(), V3(1, -0.6, 0).normalize()).multiply(ch.hands.R.grip.q);
+  const q = J.handQuat('R', dir.setY(-0.2).normalize(), V3(1, -0.5, 0).normalize()).multiply(ch.hands.R.grip.q);
   return { p, q };
 }
 

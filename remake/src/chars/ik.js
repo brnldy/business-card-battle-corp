@@ -34,7 +34,7 @@ function segSeg(a, b, c, d, n = 6) {
 
 /** pesos do custo do braço (ver o comentário do topo) */
 export const ARM_COST = {
-  comfort: 1, limit: 40, ori: 6, clearBody: 300, clearTable: 300, continuity: 0.6, elbowUp: 0.4, elbowIn: 4,
+  comfort: 1, limit: 40, ori: 6, clearBody: 300, clearTable: 300, continuity: 0.6, elbowUp: 0.4, elbowIn: 4, elbowOut: 1.5,
   bodyMargin: 0.025, tableMargin: 0.012,
 };
 
@@ -104,6 +104,10 @@ export class ArmIK {
     // ombro já é o braço cruzando o peito, a pose de "braço quebrado")
     const inward = -this.sgn * (E.x - S.x);
     cost += (K.elbowIn ?? 0) * Math.max(0, (inward - 0.05) / 0.1) ** 2;
+    // e para fora também: o cotovelo aberto em asa (mais de 6 cm para fora do ombro) é o braço "de galinha". Sem
+    // isto o IK tem dois vales quase empatados para a mesma mão — cotovelo debaixo do ombro com o antebraço pronado,
+    // ou cotovelo aberto e alto com o antebraço supinado — e caía no segundo (sonda da soltura, 12/12/2026)
+    cost += (K.elbowOut ?? 0) * Math.max(0, (-inward - 0.06) / 0.1) ** 2;
     const o = ctx.obst;
     let pen = 0;
     if (o?.torso) for (const cap of o.torso) {
