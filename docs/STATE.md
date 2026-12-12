@@ -1,6 +1,6 @@
 # Estado do projeto
 
-> Atualizado em 26/11/2026. Lido no começo de cada sessão de trabalho.
+> Atualizado em 11/12/2026. Lido no começo de cada sessão de trabalho.
 
 ## Repositório unificado (23/11/2026) — github.com/brnldy/business-card-battle-corp
 O projeto passou a viver neste repositório, juntando as duas frentes:
@@ -11,6 +11,96 @@ O projeto passou a viver neste repositório, juntando as duas frentes:
 - **Áudio:** as trilhas do autor são o padrão. Os efeitos gravados pelo autor tocam onde existe arquivo e os gerados por código preenchem o resto, sempre (a opção "Efeitos: gravados / gerados" saiu das configurações em 24/11). A opção "Trilha: original / gerada" também saiu, junto com a trilha gerada por código: a música é sempre a do autor.
 - A versão Phaser e a 3D feita aqui (descritas abaixo) ficaram guardadas num ramo local, `historico-yugioro`, que não sobe para o GitHub. A estética oficial é a do remake.
 - Regra de trabalho: tudo que fizermos sobe neste repositório.
+
+### Personagens consertados e prontos para animar (11/12/2026)
+Os rivais da mesa saíram de `scene.js` para **`remake/src/characters.js`** (corpo, rig, cabeças, roupas). Mesmos modelos da Quaternius (CC0), consertados:
+- **Braços tortos, a causa:** o IK antigo partia da pose dos nós do arquivo (que é assimétrica, um quadro de animação), girava os ossos pelo caminho mais curto (torcendo o braço fora do plano do cotovelo) e usava um vetor de "pole" quase paralelo ao braço, então o cotovelo subia acima do ombro.
+- **Rig novo (`Rig`):** os eixos de cada osso vêm da pose de bind (T-pose) gravada no arquivo; IK de dois ossos que dobra só no plano do cotovelo; mão orientada (dedos e palma); dedos e polegar que fecham; tudo com peso sobre as **24 animações do próprio arquivo** (Idle, Wave, Death, HitRecieve, Interact, Punch, Run…), tocadas por `rig.play(nome)`. Base para cutscenes antes e depois dos duelos.
+- **Apoio na mesa medido na malha** (`rig.lowest()` + `plant()`): a altura das mãos é calculada pelos vértices já deformados, então mãos e mangas encostam no tampo sem atravessá-lo; na derrota, o quanto o tronco desaba é limitado pela borda da mesa. Mudou a pose? chamar `R.opp.plant()`.
+- Correção no rig: o `AnimationMixer` do three só escreve num osso quando o valor muda; cada quadro agora parte da pose-base do quadro anterior (antes os canais parados da animação se perdiam).
+- **Revamp visual:** mãos 14% menores (também na fila da rua e no estagiário do lobby); a Formal Woman ganhou mangas de terno e punho de camisa; barba, bigode, óculos e coque viraram cascas moldadas ao rosto (raio contra a malha da cabeça), em vez de caixas soltas; crachá preso ao osso do peito e TV ao da cabeça (acompanham o corpo); **derrota**: o rival desaba sobre a mesa, a cabeça tomba e as mãos escorregam para a frente.
+- **Laboratório:** `http://localhost:5178/dist/personagens.html` (só no build de desenvolvimento): troca de look, câmeras (jogador, frente, rosto, lado, ¾, cima, costas), peso da pose e inclinação, aceno de cabeça, derrota, cartas na mão (o leque), jogar carta / baixar virada / efeito que some (escolhendo a casa 1–5), tocar qualquer animação do arquivo soltando a mesa e voltar. Gancho: `window.__LAB__`.
+
+#### Rig refeito sem atalhos (11/12/2026, segunda rodada)
+O rival agora **segura as cartas e joga com a mão**: o leque fica na mão esquerda (se adapta à quantidade e some quando a mão esvazia) e a direita tira a carta do leque, mostra e pousa na casa. O que mudou no rig (`remake/src/characters.js`):
+- **Dedos pelas juntas certas.** No arquivo, o osso 1 de cada dedo é o metacarpo (nasce no punho, dentro da palma); os dedos dobram nos ossos 2, 3 e 4. O polegar tem base com dois eixos (aproximar do indicador e descer para a palma), meio e ponta. Poses em `HANDS` (espalmada, solta, aberta, pinça).
+- **Pinça ("socket") medida na mão.** A carta fica entre a polpa do polegar e o lado do indicador dobrado. O polegar é resolvido numericamente para cada corpo até encostar no indicador (erro ≈ 0,02 em unidades do bind), e o socket é medido na mão já posada: posição e giro da carta presa saem dele, não de um deslocamento chutado.
+- **Torção dividida.** Quanto a mão gira em torno do antebraço, 60% vai para o antebraço (como no corpo) e o resto para o punho, que tem limite de dobra (1,25 rad) e de torção (0,7 rad): a mão não "quebra".
+- **Braço com folga.** O IK de dois ossos agora tem: clavícula que acompanha alcances longos (o ombro vai para a frente); um pole alternativo (cotovelo para baixo) quando o pole pedido fica na linha do braço; e uma função de folga: o plano do braço gira em torno do eixo ombro→punho o mínimo para o cotovelo ficar acima do tampo, o antebraço passar acima da borda e o cotovelo ficar fora do tronco (elipse em volta do eixo quadril→pescoço). Medido em todas as casas: nada do braço passa abaixo do tampo (pior caso −0,014, no descanso).
+- **Ações por linha do tempo** (`R.opp.playCard({ card, to, faceUp, show, speed })`): quadros-chave da pinça (chegar por cima do leque, pegar, erguer, girar para mostrar, segurar, levar por cima da casa, baixar, soltar, sair e voltar), com promessas `taken`, `showing`, `shown`, `released`, `landed`, `done`. A carta presa segue a pinça medida depois do IK; solta, ela cai girando pela borda que encosta no tampo até a pose exata da casa. Mostrar e pousar são da mesma família de pose (o polegar fica sempre na face da carta): de face para cima, com a borda presa para o lado do rival, só mais ou menos inclinada. A armadilha vai de pé, de costas para o jogador, e deita para trás.
+- **O corpo acompanha:** o tronco gira e só depois se inclina conforme a mão vai longe; a cabeça segue a mão que age; quando a mão direita leva a carta para o lado do leque, a esquerda sobe e recua para abrir caminho.
+- **No duelo** (`remake/src/duel.js`): invocação, armadilha e efeito do rival usam a mão (`oppPlay`). Mudou o desenho: a carta do rival não voa mais até a câmera; ela é mostrada na mão dele, inclinada para o jogador, e o painel de detalhe mostra a carta como antes. Em defesa ele pousa a carta em pé e ela gira na mesa. Carta virada do rival fica com o topo para o lado dele (`Q_DOWN_OP`). Toda espera da mão tem prazo, então a linha do tempo nunca trava.
+
+#### Mão de descanso e jogada polidas (11/12/2026, terceira rodada)
+- **A mão repousada encosta de verdade.** `plant()` agora mede, por corpo e por lado, a curva de cada dedo e do polegar (bisseção nos vértices) até a ponta encostar no tampo; a palma (com os metacarpos) e o punho da manga também. Medido nos 3 corpos: palma, metacarpos, polegar e todas as pontas dos dedos a 0,012–0,015 do tampo (antes o dedo médio ficava a 0,086 e a palma a 0,034: parecia flutuar). A mão apoia um pouco mais do lado do mínimo, como a mão relaxada.
+- **Abertura dos dedos** (`spread` nas poses de `HANDS`): no arquivo os dedos saem abertos em leque (T-pose); a mão de descanso e a solta os aproximam do médio (antes parecia um ancinho).
+- **Jogada mais rápida e mais natural** (`playCard`): a mão chega à carta do leque de lado e um pouco acima da borda, com a pinça meio formada (antes subia acima do ombro e descia por cima, de mão escancarada); puxa a carta ao longo dela; pousa com a carta quase deitada (no máximo `pose.act.dropTilt` = 0,45 rad) e a solta um pouco acima do tampo, de onde ela cai deitando (antes a carta ficava a ~40° e a mão "cutucava" a mesa com o antebraço em pé); ao soltar, a pinça se desfaz sem abrir os dedos em leque e a mão sai girando para a pose de descanso (antes ficava pendurada). A carta mais nova do leque fica na ponta do lado da mão direita. Tempos: de ~4,1 s para ~2,9 s no ensaio (speed 1, do leque até a mão voltar); no duelo (`OPP_HAND_SPEED` 1,5 → 1,7, carta mostrada por 0,55 em vez de 0,9) do leque até a carta deitada na mesa caiu de ~2,3 s para ~1,45 s.
+- **O cotovelo não salta:** quando a folga do braço deixa de pedir o giro do cotovelo (por exemplo, no primeiro quadro em que a mão sai do descanso), ele volta aos poucos (`SWIVEL_RATE`, 1,5 rad/s) em vez de cair ~0,2 num quadro; e a folga do cotovelo sobre o tampo subiu para 0,37 (dobrado, a ponta dele desce até ~0,36 abaixo da junta). Medido quadro a quadro nos 3 corpos, em todas as casas, virada e efeito que some: o pior ponto do braço fica a 0,006 abaixo do tampo (antes 0,023), punho e dedos sempre acima.
+- **Laboratório com relógio manual:** `__LAB__.advance(segundos)` avança a simulação em passos fixos (para fotos quadro a quadro exatas; o render por software atrasa o relógio da tela) e `__LAB__.realtime()` volta ao relógio da tela.
+
+#### Personagens reconstruídos fora do jogo (11/12/2026, quarta rodada)
+Os personagens agora são montados do zero em **`remake/src/chars/`**, longe da mesa do jogo, e conferidos no **estúdio**: `http://localhost:5178/dist/estudio.html` (só no build de desenvolvimento). Especificação, medições e fontes em **`docs/PERSONAGENS.md`**.
+- **Corpo:**
+  - proporções do braço refeitas no bind (o braço do arquivo tinha metade do comprimento humano e a mão era grande demais);
+  - ossos de torção no antebraço;
+  - cápsulas de colisão medidas na malha.
+- **Articulações e IK:**
+  - articulações anatômicas com amplitudes e faixas de conforto de fonte (AAOS, Palmer, Ryu, Morrey);
+  - braço por IK analítico com o giro do cotovelo escolhido por conforto;
+  - tronco otimizado por sinergias, com custo de esforço.
+- **Sentado por padrão:** cadeira e pernas por IK, tampo na altura do cotovelo.
+- **Leque:** a postura do braço sai de uma busca direta nas juntas e acompanha o peito.
+- **Jogada:**
+  - a pegada de pegar e a de pousar são escolhidas em par (a carta gira na pinça no caminho);
+  - a carta chega inclinada, é solta acima do tampo e cai deitando;
+  - durante os movimentos, o giro do cotovelo e o punho são interpolados nas juntas, sem saltos.
+- **Medido nas 10 casas:**
+  - nenhum vértice da mão nem canto da carta abaixo do tampo;
+  - extensão máxima do punho de 36° (antes chegava a 57°).
+- **No jogo:** o rival do duelo já é o personagem novo (`remake/src/rival.js`, ver a seção seguinte). `?rival=antigo` abre o antigo.
+
+#### Personagem novo na mesa do jogo (11/12/2026, quinta rodada)
+O rival do duelo agora é o personagem de `remake/src/chars/`, montado por **`remake/src/rival.js`** (`createRival2`) com o mesmo contrato do antigo (`characters.js` continua lá; `?rival=antigo` abre o antigo e o laboratório `personagens.html` usa o antigo).
+- **Na mesa:** sentado numa cadeira alta, com apoio para os pés, na escala da mesa (1 m = 7 unidades). O leque é "virtual": as cartas do jogo ficam na pinça esquerda. A cabeça (TV ou rosto) e o crachá vão nos ossos.
+- **Leque:** em repouso fica em pé, com os versos para a câmera do jogador. Para jogar, a mão esquerda inclina o leque para trás e oferece a carta, sem acompanhar o tronco. A direita pega pela borda, leva, pousa inclinada e solta acima do tampo. Com a última carta, a esquerda volta para a mesa.
+- **Mostrar a carta:** só na mão, e só quando a carta se desfaz ali. Carta que vai para a mesa se mostra na mesa (o detalhe abre quando ela sai do leque), e a jogada fica mais rápida.
+- **Medido no jogo** (relógio falso, quadro a quadro, mão de 10 cartas → casa 5 e casa 1, e mão de 1 carta → casa 3, com a mulher):
+  - erro da pinça ao pegar: 0,0 cm / 0° (antes: 23° a 93°, a carta ia torta ou flutuando);
+  - tronco: no máximo ~10° (antes: 26° de inclinação e 29° de giro);
+  - mão abaixo do tampo: 0 mm nas duas jogadas do leque cheio e 1,2 mm num quadro na do leque mínimo (antes: até 40 mm, o cotovelo raspava a borda ao girar);
+  - punho: extensão máxima de 41–44° no pouso; pronação de 47–59°. Estão dentro da amplitude e acima da faixa funcional (~35° e 50°).
+- **Pendências:** `docs/PERSONAGENS.md` §9. A principal é o engasgo de 50–78 ms no planejamento. Também: a cabeça fica acima da borda da tela na câmera do jogador, e a troca de mão do leque conforme o lado da casa (sugestão do autor) ainda não foi feita.
+
+#### Mãos da mulher: pele e punho ao pegar a carta (12/12/2026, nona rodada)
+Os dois pontos do corpo feminino que ficaram da oitava rodada, corrigidos a pedido do autor:
+- **Pele clara estourada** (mãos brancas sob a luminária, mais visível no chanel e no loiro): `skinTone` (`characters.js`) limita a cor da pele a 0,5 em linear, e `softSkin` comprime o brilho da pele antes do tone mapping (acima de 0,3 de luminância, de forma suave). No corpo masculino a paleta é um material só: a compressão vale só para a faixa da pele (faixa 3 da textura), senão escurecia o cabelo. Fica fora o cabeça de monitor. Comparado antes/depois (chanel, loiro, idoso): as mãos não estouram e os rostos continuam iguais.
+- **Punho dobrado ao tirar a carta do leque** (56–62° no leque de 1, 60–63° no de 10; no homem ~20–33°). Causa medida: as pegadas confortáveis (ψ −112°, −90°) deixam 13–16 pontos da mão dela rentes à carta (a mão dele, 6); o filtro aceitava só 6 a mais que a melhor, então ela caía em ψ −67°. Correções (`tasks.js`): candidatos a cada 11,25° (antes 22,5°), filtro de +16 pontos com custo de 0,1 por ponto (antes 0,04) e custo explícito para o punho dobrado ao pegar (acima de 15° de flexão e 10° de desvio).
+- **Medido no jogo** (30 Hz, `DBG3`): chanel, leque de 1 → casa 2: punho ao pegar **24–30°** (antes 56–62°); leque de 10 → casa 4: **40–41°** de flexão e 5° de desvio (antes 60–63° e 15–18°). Barba: 12–14° no leque de 1 (antes ~21°) e 25–27° no de 10 (antes 33°). Soltura e tempos iguais à oitava rodada nos quatro casos (48 → 58 → 69; 42 → 52 → 63); a carta termina na casa. Num close-up do chanel não se veem dedos atravessando a carta, mas a resolução não garante isso abaixo de alguns milímetros.
+- **Não medido:** os looks preso e longo (mesmo corpo do chanel) e os outros masculinos não foram filmados; o tempo de planejamento (os candidatos dobraram, de 26 para 50, e mais deles passam no filtro: pode aumentar o engasgo de 50–78 ms da pendência acima).
+
+#### Braço na jogada: cotovelo que estica e punho alinhado (12/12/2026, oitava rodada)
+O autor apontou na jogada da sétima rodada (leque mínimo, câmera do jogador): o cotovelo "parece quebrado" e a dobra do braço não muda com a posição da mão; até ~2,00 s a ação estava certa, depois o corpo todo se mexia e o punho dobrava antes do arremesso. Medido quadro a quadro (`DBG3` no harness de filmagem), o diagnóstico confirmou:
+- o cotovelo ficava entre 91° e 127° do começo ao fim (nunca esticava) e, no descanso, 15 cm para fora do ombro ("asa");
+- na soltura o punho dobrava 42–48° para trás, porque a soltura era uma pose da **carta** (deitada no ângulo da casa) e a mão se torcia para segurá-la, e porque a pegada era escolhida medindo o tronco inclinado do alcance do leque, enquanto o movimento já usava o tronco reto;
+- o IK (`ik.js`) tinha **dois vales quase empatados** para a mesma mão: cotovelo debaixo do ombro com o antebraço pronado, ou cotovelo aberto e alto com o antebraço supinado; sem custo para o cotovelo ir para fora, caía no segundo.
+Correções (`remake/src/chars/ik.js`, `tasks.js`, `motion.js`):
+- **IK:** custo `elbowOut` para o cotovelo a mais de 6 cm para fora do ombro (o espelho do `elbowIn`).
+- **Soltura = pose da mão** (`tossPose`): a pinça 8 cm acima do tampo, 3 cm antes da casa, de lado no máximo 8 cm para fora / 22 cm para dentro do ombro; palma para baixo virada para dentro (meia pronação), dedos para a casa levemente para baixo. A carta sai como estiver na pinça e deita no voo (o voo já girava a carta até o ângulo da casa); a pegada só escolhe para onde a carta aponta, sem sair de ponta-cabeça.
+- O tronco volta ao neutro **junto com a mão**, no passo dela (nunca antes): quem leva a carta é o braço.
+- **Descanso:** a mão direita 5 cm mais à frente na mesa (antebraço mais apoiado); o cotovelo fica 6 cm para fora do ombro (antes 15 cm), com 78° (antes 91°).
+- **Medido no jogo** (leque de 1 → casa 2, câmera do jogador, 30 Hz): na soltura cotovelo **73°** (antes 92–100°; ao pegar a carta no leque continua ~124°, então a dobra agora acompanha a mão), punho 30° de pronação, 13° de flexão e 21° de desvio ulnar (antes 48° dobrado para trás), cotovelo debaixo do ombro; tronco a zero na soltura. Leque de 10 → casa 4 (do outro lado do corpo): cotovelo **63°** na soltura, debaixo do ombro e à frente, punho 32° de supinação e 24° de extensão. Tempos: leque de 1 igual à sétima rodada (quadros 48 → 58 → 69 → 77); leque de 10 dois quadros mais rápido (42 → 52 → 63 → 71, antes → 65 → 73). A carta termina na casa nos dois. Vídeos de antes e agora (câmera do jogador e lateral) entregues ao autor.
+- **Corpo feminino** (look chanel, leque de 1 → casa 2): mesmas mudanças, mesmos tempos; cotovelo 77° na soltura (pega no leque a ~100°), punho 35° de pronação, 22° de flexão e 23° de desvio ulnar, cotovelo à frente da barriga, 8 cm para dentro do ombro. Ao pegar no leque o punho dela flexiona 56–62° (no homem, ~20°): já era o alcance aprovado, mas é o ponto mais dobrado da jogada dela (corrigido na nona rodada, acima).
+- **Não medido:** a flexão de 22° do punho no descanso (era 11°) — a mão pende um pouco sobre a mesa; o alcance ao leque (até 2,00 s) mudou pouco (o giro do cotovelo começa em 22° em vez de 52°).
+
+#### Jogada rápida: o rival joga a carta e ela vai sozinha para a casa (11/12/2026, sétima rodada)
+Depois do estudo de referências (`docs/REFERENCIAS_CARTEADO.md`: Capote, Liar's Bar e outros), o autor decidiu: são muitas jogadas por partida, então a ação tem de ser rápida e discreta; o segredo é **jogar a carta e ela preencher a casa sozinha**, sem a mão levá-la até o lugar; sem gesto de preparo; o leque pode ficar alto ou baixo conforme a situação. Aplicado no rival da quinta rodada (`remake/src/chars/tasks.js` `cardPlay`, `motion.js`, `rival.js`):
+- **Jogar:** alcança a carta (0,45 s no ritmo do estúdio, antes 0,62), pinça (0,16, antes 0,24) e, **num gesto só e sem parar**, puxa a carta do leque ao longo dela e segue em curva até a soltura à frente do corpo (`tossPose`: um terço do caminho entre o ombro direito e a casa, no máximo 24 cm depois da borda, 9 cm acima do tampo), chegando lá ainda em movimento. A carta sai da mão e **voa sozinha** (`Performer.spawn`, em paralelo com a mão): cai até encostar no tampo e desliza freando até a casa, em 0,15–0,3 s pela distância. A mão segue 3,5 cm na direção do arremesso abrindo os dedos, para um instante e volta (0,42 s, antes 0,55). O olhar vai para o oponente durante o arremesso.
+- **Fica igual:** a escolha da pegada pelo conforto (agora medida na soltura, mais perto do corpo, sem as inclinações de pouso), a carta presa na pinça, a mão esquerda oferecendo a carta. Mostrar a carta antes de pousar (só no estúdio) continua levando a carta até a casa.
+- **Leque alto ou baixo:** a cada 3–8 s, parado e fora de uma jogada, o rival sorteia entre o leque alto (o de antes) e um baixo, perto da borda (`fanLo`, caixa 4–10 cm acima do tampo).
+- **Medido no jogo** (relógio falso a 30 Hz, câmera do jogador, mesma cena da quinta rodada, do início da jogada até o rival ficar livre): leque de 10 → casa 4: **0,93 s (antes 1,94 s)**; pegar → carta na casa 0,43 s (antes 1,12 s). Leque de 1 → casa 2: **0,94 s (antes 1,94 s)**. A carta termina exatamente na casa (é código). Vídeos de antes e depois entregues ao autor.
+
+#### Teste com a Quaternius (11/12/2026, sexta rodada) — removido
+Teste de "animação pronta + IK automático" com corpos e animações do pacote da Quaternius (`?rival=quaternius`). Apagado a pedido do autor em 12/12/2026: código (`remake/src/quat/`), modelos (`q_*.glb`), ferramenta de empacotamento, ganchos em `scene.js`/`assets.js` e a documentação. Os corpos de terno do jogo (Business Man e Formal Woman, também CC0 da Quaternius) ficam: são os do rival de sempre.
 
 ### Arquivo de decks refeito (27/11/2026)
 A tela "Decks e coleção" (`remake/src/lobbyui.js`, seção *arquivo*; estilos em `lobby.css`) virou três telas:
@@ -28,7 +118,7 @@ A tela "Decks e coleção" (`remake/src/lobbyui.js`, seção *arquivo*; estilos 
 - **Ar Condicionado no Talo** (`remake/src/frost.js`): a tela esfria e congela mais a cada turno do dono (4 níveis) e descongela ao contrário quando a carta sai. Usa as imagens de gelo do autor (`assets-originais/ui/1..4.png` → `remake/assets/img/FROZEN_1..4.jpg`) em modo *screen*, dentro do filtro de imagem.
 - **Campanha de 30 batalhas** (`src/meta/campaign.ts`, `data/campaign.json`, 6 testes em `tests/campaign.test.ts`): 29 empresas fictícias sorteadas por Novo jogo + **O CONSELHO** como chefe na 30ª. 1–10: deck das suas cartas e IA que erra 22%; 11–20: decks do mercado; 21–29: decks temáticos e IA afiada (`SHARP_WEIGHTS` em `src/ai/ai.ts`); 30: deck mais forte achado pelo simulador e trilha do duelo mais lenta e grave. Derrota = tenta de novo. Recompensa ×1 / ×1,5 / ×2 / ×4. Calibragem em `docs/CAMPAIGN.md`.
 - **Cutscene final: MARCAÇÃO.** `ui.ending()` mostra "[CUTSCENE FINAL · EM PRODUÇÃO]" quando a campanha termina; o autor vai mandar a ideia. Depois, a sala de reunião vira "reuniões livres".
-- **Rivais da mesa** (`remake/src/scene.js → RIVAL_LOOKS`): sorteados a cada partida entre o cabeça de monitor e 7 pessoas de terno com o crachá da empresa: careca de barba preta (pele marrom), loiro sem barba (pele branca), cabelo preto de óculos (pele marrom clara), chanel ruivo (pele branca), cabelo preso preto (pele marrom), cabelo longo preto (pele marrom clara) e idoso de pele amarela, cabelo e bigode brancos. Mulheres usam o modelo Formal Woman (Quaternius, CC0, baixado de poly.pizza), mesmo esqueleto do Business Man. Careca = malha do cabelo escondida; chanel e preso = cabelo longo "cortado" na malha; barba, bigode, óculos e coque são peças low poly presas ao osso da cabeça.
+- **Rivais da mesa** (hoje em `remake/src/characters.js → RIVAL_LOOKS`; ver 11/12/2026): sorteados a cada partida entre o cabeça de monitor e 7 pessoas de terno com o crachá da empresa: careca de barba preta (pele marrom), loiro sem barba (pele branca), cabelo preto de óculos (pele marrom clara), chanel ruivo (pele branca), cabelo preso preto (pele marrom), cabelo longo preto (pele marrom clara) e idoso de pele amarela, cabelo e bigode brancos. Mulheres usam o modelo Formal Woman (Quaternius, CC0, baixado de poly.pizza), mesmo esqueleto do Business Man. Careca = malha do cabelo escondida; chanel e preso = cabelo longo "cortado" na malha; barba, bigode, óculos e coque são peças low poly presas ao osso da cabeça.
 - Ganchos de teste novos: `window.__STEP__(ms)` avança as animações sem a tela, `window.__CAMOVR__` fixa a câmera, `window.__R__.previewLook({...})` monta um rival avulso.
 
 ### Sons de interface (24/11/2026)

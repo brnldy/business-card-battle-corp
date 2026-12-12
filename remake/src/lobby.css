@@ -209,11 +209,6 @@
 .lb-row--deck span:not(.fine) { font: 400 15px/1.35 var(--serif); color: var(--paper); }
 
 /* sala de reunião */
-.lb-deckline { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); background: rgba(134, 217, 143, 0.06); }
-.lb-deckline .memo { grid-column: 1 / -1; margin: 0; } .lb-deckline b { font: 400 24px var(--serif); color: var(--paper); }
-.lb-deckline span:not(.memo) { grid-column: 1; font-size: var(--t-sm); color: var(--green); text-transform: uppercase; letter-spacing: 0.06em; }
-.lb-deckline button { grid-column: 2; grid-row: 2 / span 2; }
-.lb-deckline.bad { background: rgba(238, 58, 48, 0.1); border-color: rgba(238, 58, 48, 0.5); } .lb-deckline.bad span:not(.memo) { color: #ff8a80; }
 .lb-rivals { list-style: none; display: grid; gap: 2px; }
 .lb-rivals li { display: flex; justify-content: space-between; padding: 6px 10px; font: 400 16px var(--serif); color: var(--mute); background: rgba(0, 0, 0, 0.25); border-left: 2px solid transparent; }
 .lb-rivals li.won { color: var(--paper); border-left-color: var(--green); } .lb-rivals em { font: 700 var(--t-cap) var(--sans); font-style: normal; letter-spacing: 0.08em; }
