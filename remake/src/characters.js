@@ -455,11 +455,47 @@ const shadow = (o) => { o.traverse((c) => { if (c.isMesh) c.castShadow = true; }
 export function tune(o, fn) { o.traverse((c) => { if (c.isMesh) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => fn(m, c)); }); return o; }
 
 // paleta do Business Man: 8 faixas (terno, camisa, gravata, pele, cabelo, cabelo, …); troca só pele e cabelo
+/**
+ * Cor da pele como albedo: nenhum canal acima de 0,5 em linear. A pele clara de verdade reflete ~0,4–0,6 no vermelho;
+ * as cores dos looks são cores de tela (#f2d6be ≈ 0,89 linear) e, sob a luminária que bate em cheio nas mãos sobre a
+ * mesa, as peles claras saturavam para branco e ainda vazavam no bloom. Peles escuras não mudam.
+ */
+export function skinTone(hex) {
+  if (!hex) return hex;
+  const c = new THREE.Color(hex), m = Math.max(c.r, c.g, c.b), CAP = 0.5;
+  if (m > CAP) c.multiplyScalar(CAP / m);
+  return '#' + c.getHexString();
+}
+
+/**
+ * Realce contido na pele (como as cartas em gfx.js): a luminária bate em cheio nas mãos sobre a mesa e a pele clara
+ * passava do branco e vazava no bloom. Acima de 0,3 (linear, antes do tone mapping) a luminância é comprimida até no
+ * máximo ~0,75; o que está na penumbra (os rostos) fica igual. A matiz se mantém (escala os três canais juntos).
+ */
+export function softSkin(m, band = -1) {
+  if (!m || m.userData.softSkin) return m;
+  m.userData.softSkin = true;
+  const prev = m.onBeforeCompile;
+  // band ≥ 0: só a faixa da paleta (uv.x em oitavos) que é a pele — no homem a paleta inteira é um material só
+  const only = band >= 0 ? `if (int(floor(vMapUv.x * 8.0)) == ${band})` : '';
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `${only} {
+        float sL = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)), sT = 0.3, sM = 0.45;
+        if (sL > sT) outgoingLight *= (sT + (sL - sT) / (1.0 + (sL - sT) / sM)) / sL;
+      }
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => `softSkin${band}`;
+  m.needsUpdate = true;
+  return m;
+}
+
 export function manPalette(srcMap, look) {
   const img = srcMap?.image, W = 32, H = 4, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'); if (img) g.drawImage(img, 0, 0, W, H);
-  const hair = look.hair === 'skin' ? look.skin : look.hair;
-  [[3, look.skin], [4, hair], [5, hair]].forEach(([k, col]) => { if (col) { g.fillStyle = col; g.fillRect(k * 4, 0, 4, H); } });
+  const skin = skinTone(look.skin), hair = look.hair === 'skin' ? skin : look.hair;
+  [[3, skin], [4, hair], [5, hair]].forEach(([k, col]) => { if (col) { g.fillStyle = col; g.fillRect(k * 4, 0, 4, H); } });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.flipY = false; t.generateMipmaps = false;
   return t;
 }
@@ -480,7 +516,7 @@ export function createRival(scene, look, { place, table, badgeMat }) {
   if (look.body === 'business_man' && !look.tv) { let pal = null; man.traverse((c) => { if (c.isMesh) { pal ??= manPalette(c.material.map, look); c.material.map = pal; } }); }
   // Formal Woman: "Red" é o cabelo (na cabeça) e o sapato (nos pés); "Brown" são sobrancelhas e olhos
   if (look.body === 'business_woman') {
-    tune(man, (m, c) => { const col = { Skin: look.skin, Red: /Head/.test(c.name) ? look.hair : '#141210', Brown: '#1c1512', LimeGreen: SUIT, Gold: SHIRT }[m.name]; if (col) m.color.set(col); });
+    tune(man, (m, c) => { const col = { Skin: skinTone(look.skin), Red: /Head/.test(c.name) ? look.hair : '#141210', Brown: '#1c1512', LimeGreen: SUIT, Gold: SHIRT }[m.name]; if (col) m.color.set(col); });
     man.traverse((c) => { if (c.isSkinnedMesh && !/Head/.test(c.name) && c.material.name === 'Skin') sleeves(c); });
   }
   // peças da cabeça: pele e cabelo (no Business Man, pela faixa da paleta; na Formal Woman, pelo material)

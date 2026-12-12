@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { model } from './assets.js';
 import { CARD, TABLE, LAYOUT } from './textures.js';
-import { tune, manPalette, sleeves, cutHair, dressHead, makeTvHead, SUIT, SHIRT } from './characters.js';
+import { tune, manPalette, skinTone, softSkin, sleeves, cutHair, dressHead, makeTvHead, SUIT, SHIRT } from './characters.js';
 import { makeCharacter } from './chars/character.js';
 import { fanLayout, cardPlay, setCardSize, fanHold } from './chars/tasks.js';
 import { SHAPES } from './chars/hand.js';
@@ -49,9 +49,11 @@ export function createRival2(scene, look, { place, table, badgeMat }) {
   man.traverse((c) => { if (c.isSkinnedMesh && look.tv && /Head/.test(c.name)) c.visible = false; });
   if (look.body === 'business_man' && !look.tv) { let pal = null; man.traverse((c) => { if (c.isMesh) { pal ??= manPalette(c.material.map, look); c.material.map = pal; } }); }
   if (look.body === 'business_woman') {
-    tune(man, (m, c) => { const col = { Skin: look.skin, Red: /Head/.test(c.name) ? look.hair : '#141210', Brown: '#1c1512', LimeGreen: SUIT, Gold: SHIRT }[m.name]; if (col) m.color.set(col); });
+    tune(man, (m, c) => { const col = { Skin: skinTone(look.skin), Red: /Head/.test(c.name) ? look.hair : '#141210', Brown: '#1c1512', LimeGreen: SUIT, Gold: SHIRT }[m.name]; if (col) m.color.set(col); });
     man.traverse((c) => { if (c.isSkinnedMesh && !/Head/.test(c.name) && c.material.name === 'Skin') sleeves(c); });
   }
+  // pele com realce contido (homem: a paleta é um material só, com o terno; mulher: o material "Skin")
+  if (!look.tv) tune(man, (m) => { if (look.body === 'business_man') softSkin(m, 3); else if (m.name === 'Skin') softSkin(m); });
   const headParts = []; man.traverse((c) => { if (c.isSkinnedMesh && /Head/.test(c.name)) headParts.push(c); });
   const band = (c) => Math.floor(c.geometry.attributes.uv.getX(0) * 8);
   const skinPart = headParts.find((c) => (look.body === 'business_woman' ? c.material.name === 'Skin' : band(c) === 3));
