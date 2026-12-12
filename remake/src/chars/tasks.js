@@ -239,20 +239,22 @@ function clearSweep(P, s, A, B, J0, J1, T0, T1, { lift = 0.04, up = false, tw = 
 }
 
 /**
- * Onde a mão solta a carta jogada (espaço de root): a carta deitada, no ângulo da casa, 10 cm acima do tampo, à
- * frente do ombro direito e com o braço quase estendido (o punho a ~85% do alcance): quem joga uma carta estica o
- * braço para a frente, na direção da casa (no máximo 15° para o lado: o cotovelo fica do lado do corpo, não cruza
- * o peito). A carta faz o resto sozinha; nunca passa da casa.
+ * Onde a mão solta a carta jogada (espaço de root): a pinça (não a carta) 8 cm acima do tampo, quase sobre a casa —
+ * 3 cm antes dela, na fileira de perto o braço fica quase estendido (cotovelo ~70°) — e de lado só até 8 cm para
+ * fora / 20 cm para dentro do ombro (o cotovelo fica do lado do corpo, não cruza o peito; a carta voa o resto).
+ * A mão: palma para baixo virada para dentro (meia pronação, a pegada de quem dá cartas), dedos para a frente
+ * levemente para baixo, punho alinhado ao antebraço. Medido no rival novo com o tronco reto: cotovelo 64–72°,
+ * punho 14–46° de pronação e ≤ 24° de flexão, cotovelo debaixo do ombro (sonda de 12/12/2026).
  */
 export function tossPose(perf, place) {
   const ch = perf.ch, J = ch.J, tb = ch.stance.table, S = J.pos(J.bones.UpperArmR), reach = ch.rig.arms.R.reach;
-  const y = tb.top + 0.1, dy = y - S.y;
-  const ang = clamp(Math.atan2(place.p.x - S.x, place.p.z - S.z), -15 * D, 15 * D);
-  // a carta fica ~10 cm além do punho (mão + meia carta)
-  const hor = Math.sqrt(Math.max(0.01, (0.85 * reach) ** 2 - dy * dy)) + 0.1;
-  const p = V3(S.x + Math.sin(ang) * hor, y, S.z + Math.cos(ang) * hor);
-  if (p.z > place.p.z - 0.02) p.z = Math.max(tb.edge + 0.08, place.p.z - 0.02);
-  return { p, q: place.q.clone() };
+  const p = V3(clamp(place.p.x, S.x - 0.08, S.x + 0.2), tb.top + 0.08, Math.max(tb.edge + 0.05, place.p.z - 0.03));
+  // a pinça fica ~10 cm além do punho: o punho no máximo a 92% do alcance
+  const d = p.clone().sub(S), lim = 0.92 * reach + 0.1;
+  if (d.length() > lim) p.copy(S).addScaledVector(d, lim / d.length());
+  const dir = V3(p.x - S.x, 0, p.z - S.z).normalize();
+  const q = J.handQuat('R', dir.setY(-0.2).normalize(), V3(1, -0.6, 0).normalize()).multiply(ch.hands.R.grip.q);
+  return { p, q };
 }
 
 /** pose da pinça para a carta numa pose (p, q) com a pegada g */
@@ -365,11 +367,12 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
   const rel0 = toss ? tossPose(perf, place) : null;
   // tronco que leva a mão até a casa (só a posição conta): as pegadas de pousar são medidas com ele — longe ou do
   // outro lado do corpo o braço sozinho não chega, e comparar pegadas com o tronco parado só compara erros de alcance
+  // (jogando não precisa: a soltura é medida com o tronco reto)
   let tReach = t0;
-  if (place) {
-    const goal = rel0 ? rel0.p : place.p;
+  if (place && !toss) {
+    const goal = place.p;
     const sh = J.pos(J.bones.UpperArmR), dir = V3(goal.x - sh.x, 0, goal.z - sh.z).normalize();
-    const wReach = { p: V3(goal.x, rel0 ? goal.y + 0.02 : tb.top + 0.07, goal.z).addScaledVector(dir, -0.08), q: J.handQuat('R', dir.clone().setY(-0.3).normalize(), V3(0.3, -1, 0).normalize()) };
+    const wReach = { p: V3(goal.x, tb.top + 0.07, goal.z).addScaledVector(dir, -0.08), q: J.handQuat('R', dir.clone().setY(-0.3).normalize(), V3(0.3, -1, 0).normalize()) };
     tReach = perf.solveKey({ R: { wrist: wReach, oriWeight: 0.05 }, L: perf.effTarget('L') }, t0).t;
   }
   // Pousar: ninguém encaixa a carta deitada no ar — a borda da frente encosta na mesa e a carta cai deitada. A carta
@@ -382,9 +385,7 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
   // esticando à frente com o tronco reto. A carta sai como estiver na pinça e deita no voo.
   let relG = null;
   if (toss) {
-    const sh = J.pos(J.bones.UpperArmR), dir = V3(rel0.p.x - sh.x, 0, rel0.p.z - sh.z).normalize();
-    const qW = J.handQuat('R', dir.clone().setY(-0.35).normalize(), V3(0.75, -1, 0).normalize());
-    relG = { p: rel0.p.clone().addScaledVector(dir, -0.04), q: qW.multiply(ch.hands.R.grip.q) };
+    relG = { p: rel0.p.clone(), q: rel0.q.clone() };
     const r = costOf(trunkZero(), relG); relG.cost = r.cost; relG.ang = r.ang;
     if (globalThis.__CHAR_DEBUG__) console.warn('pegada soltura', 'custo', r.cost.toFixed(2), fmtA(r.ang));
   }
