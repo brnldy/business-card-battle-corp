@@ -157,8 +157,10 @@ export function handPointsInGrip(ch, s, shape) {
  */
 export function gripCandidates(handPts) {
   const out = [];
-  for (const flip of [1, -1]) for (let k = -6; k <= 6; k++) {
-    const psi = k * 22.5 * D;
+  // ψ de 11,25° em 11,25°: com 22,5° as pegadas confortáveis da mão feminina (ψ −112°, −90°) encostavam na carta
+  // (15–16 pontos) e saíam do filtro; sobrava ψ −67°, que dobra o punho 61° para tirar a carta do leque (12/12/2026)
+  for (const flip of [1, -1]) for (let k = -12; k <= 12; k++) {
+    const psi = k * 11.25 * D;
     const u = V3(Math.cos(psi), Math.sin(psi), 0);            // da pinça para dentro da carta
     const yc = u.clone().negate(), zc = V3(0, 0, flip), xc = V3().crossVectors(yc, zc);
     const q = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xc, yc, zc));
@@ -355,7 +357,9 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
   const pinch = SHAPES.pinchR ?? SHAPES.pinch;
   const pts = handPointsInGrip(ch, 'R', pinch);
   const all = gripCandidates(pts), minHits = Math.min(...all.map((c) => c.hits));
-  const cands = all.filter((c) => c.hits <= minHits + 6);
+  // (hits conta pontos da mão a até 4 mm do plano da carta, dos dois lados: dedos rentes, não só atravessando. A mão
+  // feminina tem 9–15 deles nas pegadas confortáveis, a masculina 6; o filtro antigo, +6, tirava as dela)
+  const cands = all.filter((c) => c.hits <= minHits + 16);
   if (globalThis.__CHAR_DEBUG__) console.warn('pegadas', pts.length, all.map((c) => `${Math.round(c.psi / D)}/${c.flip}:${c.hits}`).join(' '));
   const c0 = fromFan ? onGrip(pinG) : raw0;    // onde a carta vai estar quando a mão chegar
   pinW(1);                                    // o planejamento vê a mão esquerda já oferecendo
@@ -422,7 +426,10 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
       }
     }
     if (globalThis.__CHAR_DEBUG__) console.warn('pegada', Math.round(c.psi / D), c.flip, 'hits', c.hits, 'pegar', rG.cost.toFixed(2), fmtA(rG.ang), 'mostrar', cs.toFixed(2), 'pousar', bp.cp.toFixed(2), 'β', Math.round(bp.beta / D), bp.ang ? fmtA(bp.ang) : '');
-    return { c, cg: rG.cost + 0.04 * c.hits, cp: bp.cp + cs + 0.04 * c.hits, beta: bp.beta, lift: bp.lift, alpha };
+    // punho dobrado ao tirar a carta do leque: o conforto do IK pesa pouco a flexão (ψ −67° com 61° custava quase o
+    // mesmo que ψ −112° com 41°); o mesmo critério da soltura — até 15° de flexão e 10° de desvio sem custo
+    const wg = rG.ang.wrist, bend = 12 * (Math.max(0, Math.abs(wg.flex ?? 0) - 15 * D) ** 2 + Math.max(0, Math.abs(wg.dev ?? 0) - 10 * D) ** 2);
+    return { c, cg: rG.cost + bend + 0.1 * c.hits, cp: bp.cp + cs + 0.1 * c.hits, beta: bp.beta, lift: bp.lift, alpha };
   });
   const PIVOT = 0.08; // custo por rad² de giro da carta na pinça
   let best = null;

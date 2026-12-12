@@ -119,8 +119,8 @@ Em pé, com a mesa alta, o braço descia em diagonal até o tampo e o punho tinh
     23° a 93° conforme a carta. Para pegar, a esquerda inclina o leque 29° para trás (`fanFace = 0,5` na postura
     de oferecer), e aí a pinça pega com erro de 0°.
 - **Escolha da pegada (`playCard`):**
-  - **Candidatos:** cada pegada candidata é a carta entre o polegar e o lado do indicador, em ângulos de 22,5°, nas duas faces.
-  - **Custo da pegada:** sai do conforto da postura de pegar (no leque) e da postura de pousar (na casa, com o tronco que alcança a casa).
+  - **Candidatos:** cada pegada candidata é a carta entre o polegar e o lado do indicador, em ângulos de 11,25°, nas duas faces. Ficam as que têm até 16 pontos da mão a menos de 4 mm do plano da carta além da melhor (cada ponto custa 0,1).
+  - **Custo da pegada:** sai do conforto da postura de pegar (no leque) e da postura de pousar (na casa, com o tronco que alcança a casa). Ao pegar, o punho dobrado custa à parte: acima de 15° de flexão e 10° de desvio (o mesmo critério da soltura).
   - **Pares:** pegar e pousar são escolhidos em par. A carta pode girar na pinça no caminho, e esse giro custa pelo tamanho. É o efeito "end-state comfort" (Rosenbaum 1990): a mão aceita uma pegada um pouco pior no começo para não torcer o punho no fim.
 - **Pouso inclinado:** ninguém encaixa uma carta deitada no ar.
   - A carta pode chegar inclinada até 36° (β), com o bico para baixo, girando sobre a borda de longe.
