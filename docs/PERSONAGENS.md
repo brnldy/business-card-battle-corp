@@ -83,6 +83,9 @@ Em pé, com a mesa alta, o braço descia em diagonal até o tampo e o punho tinh
   - passar do limite;
   - erro de orientação da mão;
   - cotovelo ou antebraço entrando no corpo (cápsulas) ou na mesa;
+  - cotovelo levantado, cruzando o peito (mais de 5 cm para dentro do ombro) ou aberto em asa (mais de 6 cm para
+    fora; oitava rodada — sem isso, para a mesma mão havia dois vales quase empatados e o IK caía no cotovelo
+    aberto e alto, com o antebraço supinado);
   - pular de φ entre quadros.
 - **O que não dá para fazer sem quebrar o punho** vira erro de orientação, nunca punho torto.
 - **Punho:**
@@ -130,8 +133,11 @@ Em pé, com a mesa alta, o braço descia em diagonal até o tampo e o punho tinh
 - **Sequência no jogo (jogar, sétima rodada):** a mão não leva a carta até a casa.
   1. alcance (sai da mesa, gira no ar, chega acima da carta com a mão abrindo);
   2. pinça;
-  3. num gesto só, sem parar: puxa a carta ao longo do leque e segue em curva até a soltura à frente do corpo
-     (`tossPose`), chegando lá ainda em movimento; a carta pivota na pinça no caminho;
+  3. num gesto só, sem parar: puxa a carta ao longo do leque e segue em curva até a soltura, chegando lá ainda em
+     movimento; o tronco volta ao neutro no passo da mão. A soltura (`tossPose`, oitava rodada) é uma pose da
+     **mão**, não da carta: pinça 8 cm acima do tampo e 3 cm antes da casa, palma para baixo virada para dentro,
+     dedos para a casa, punho alinhado — o braço estica (cotovelo ~73° na casa da frente) com o cotovelo debaixo
+     do ombro. A carta sai como estiver na pinça e deita no voo;
   4. solta: a carta voa sozinha (`Performer.spawn`, em paralelo), cai até encostar no tampo e desliza até a casa
      em 0,15–0,3 s;
   5. acompanhamento: a mão segue 3,5 cm abrindo os dedos e para um instante;
@@ -139,7 +145,8 @@ Em pé, com a mesa alta, o braço descia em diagonal até o tampo e o punho tinh
 - **Sequência ao mostrar antes de pousar (estúdio):** alcance, pinça, puxa, mostra, leva (a carta pivota na pinça),
   pousa, solta (abre só o necessário e sobe junto) e volta.
 - **Repouso da mão direita:**
-  - palma para baixo, um palmo além da borda;
+  - palma para baixo, um palmo além da borda (18 cm até o meio dos dedos; o antebraço apoia mais, e o cotovelo
+    fica 6 cm para fora do ombro);
   - a altura sai da malha da mão relaxada naquela orientação (ponto mais baixo 2 mm acima do tampo), então ela pousa sem afundar nem flutuar.
 - **Mostrar a carta na mão:** só quando ela não vai para a mesa (efeito que se desfaz na mão).
   - Mostrar "de pé, de frente para o oponente" pede girar a mão uns 180° em relação a como ela tirou a carta do
