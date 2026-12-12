@@ -377,6 +377,17 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
   // antebraço; β entra na escolha junto com a pegada.
   const TILTS = [0, 12 * D, 24 * D, 36 * D];
   const costOf = (t, g) => perf.poseFor(t, { R: { grip: g }, L: perf.effTarget('L') }, { mode: 'global', samples: 24, apply: false }).sol.R;
+  // Jogar: a soltura é uma pose da MÃO, não da carta — palma para baixo virada um pouco para dentro (meia pronação,
+  // a pegada de quem dá cartas), dedos para a casa levemente para baixo, punho alinhado ao antebraço e o braço
+  // esticando à frente com o tronco reto. A carta sai como estiver na pinça e deita no voo.
+  let relG = null;
+  if (toss) {
+    const sh = J.pos(J.bones.UpperArmR), dir = V3(rel0.p.x - sh.x, 0, rel0.p.z - sh.z).normalize();
+    const qW = J.handQuat('R', dir.clone().setY(-0.35).normalize(), V3(0.75, -1, 0).normalize());
+    relG = { p: rel0.p.clone().addScaledVector(dir, -0.04), q: qW.multiply(ch.hands.R.grip.q) };
+    const r = costOf(trunkZero(), relG); relG.cost = r.cost; relG.ang = r.ang;
+    if (globalThis.__CHAR_DEBUG__) console.warn('pegada soltura', 'custo', r.cost.toFixed(2), fmtA(r.ang));
+  }
   const evs = cands.map((c) => {
     const rG = costOf(t0, gripForCard(c0.p, c0.q, c));
     // mostrar: o α (inclinação da face) mais perto de "para os olhos" que a mão alcança com conforto
@@ -391,19 +402,10 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
     }
     let bp = { cp: 0, beta: 0, lift: 0, ang: null };
     if (toss) {
-      // soltura no ar: a carta pode sair inclinada (bico para baixo, β) — deita no voo; segurar uma carta deitada
-      // pela borda com o braço esticado dobra o punho. Só sobe se algum dedo passasse de 3 cm acima do tampo.
-      for (const beta of [0, 20 * D, 40 * D]) {
-        const q = tiltedPlace(rel0.p, rel0.q, beta).q, g0 = gripForCard(rel0.p, q, c);
-        let low = Infinity; for (const v of pts) low = Math.min(low, v.clone().applyQuaternion(g0.q).y + g0.p.y);
-        const lift = Math.max(0, tb.top + 0.03 - low);
-        // medida com o tronco reto (é com ele que a mão chega na soltura) e com o punho perto do neutro: a mão
-        // joga de palma para baixo, alinhada ao antebraço — punho dobrado para trás ou de lado é o "pulso quebrado"
-        const rP = costOf(trunkZero(), gripForCard(rel0.p.clone().add(V3(0, lift, 0)), q, c));
-        const w = rP.ang.wrist, bend = Math.max(0, Math.abs(w.flex ?? 0) - 15 * D) ** 2 + Math.max(0, Math.abs(w.dev ?? 0) - 10 * D) ** 2;
-        const cp = rP.cost + 12 * bend + 40 * lift * lift + 0.3 * beta * beta;
-        if (!bp.ang || cp < bp.cp) bp = { cp, beta, lift, ang: rP.ang };
-      }
+      // a mão da soltura já está decidida (relG); a pegada só muda para onde a carta aponta. A carta vira no voo
+      // até deitar na casa — mas não de ponta-cabeça: a face sai no máximo ~70° da face da casa
+      const n = V3(0, 0, 1).applyQuaternion(relG.q.clone().multiply(c.q)).dot(V3(0, 0, 1).applyQuaternion(place.q));
+      bp = { cp: relG.cost + 3 * Math.max(0, Math.acos(clamp(n, -1, 1)) - 70 * D) ** 2, beta: 0, lift: 0, ang: relG.ang };
     } else if (place) {
       bp = null;
       for (const beta of TILTS) {
@@ -435,8 +437,15 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
   const graspPose = (k = cardLive()) => gripForCard(k.p, k.q, grip);
   // pré-pegada: a pinça `d` acima da borda de cima da carta, ao longo dela
   const pre = (pose, d, k = cardLive()) => ({ p: pose.p.clone().addScaledVector(V3(0, 1, 0).applyQuaternion(k.q), d), q: pose.q.clone() });
-  const release = toss ? { p: rel0.p.clone(), q: tiltedPlace(rel0.p, rel0.q, best.beta).q } : place ? tiltedPlace(place.p, place.q, best.beta) : null;
+  const relCard = (g) => { const q = relG.q.clone().multiply(g.q); return { p: relG.p.clone().add(g.p.clone().applyQuaternion(q)), q }; };
+  const release = toss ? relCard(gripP) : place ? tiltedPlace(place.p, place.q, best.beta) : null;
   if (release) release.p.y += best.lift;
+  if (toss) {
+    // nenhum canto da carta abaixo de 1 cm do tampo na soltura
+    let low = Infinity;
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) low = Math.min(low, V3(x * CARD.w / 2, y * CARD.h / 2, 0).applyQuaternion(release.q).y + release.p.y);
+    release.p.y += Math.max(0, tb.top + 0.01 - low);
+  }
   const placeGrip = release ? gripForCard(release.p, release.q, gripP) : null;
   const hoverGrip = placeGrip ? { p: placeGrip.p.clone().add(V3(0, 0.07, 0)), q: placeGrip.q.clone() } : null;
   const shwB = shw ? showCardPose(perf, best.alpha) : null;
