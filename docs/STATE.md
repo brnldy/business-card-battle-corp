@@ -91,32 +91,8 @@ Depois do estudo de referências (`docs/REFERENCIAS_CARTEADO.md`: Capote, Liar's
 - **Leque alto ou baixo:** a cada 3–8 s, parado e fora de uma jogada, o rival sorteia entre o leque alto (o de antes) e um baixo, perto da borda (`fanLo`, caixa 4–10 cm acima do tampo).
 - **Medido no jogo** (relógio falso a 30 Hz, câmera do jogador, mesma cena da quinta rodada, do início da jogada até o rival ficar livre): leque de 10 → casa 4: **0,93 s (antes 1,94 s)**; pegar → carta na casa 0,43 s (antes 1,12 s). Leque de 1 → casa 2: **0,94 s (antes 1,94 s)**. A carta termina exatamente na casa (é código). Vídeos de antes e depois entregues ao autor.
 
-#### Teste: rival da Quaternius com animação pronta + IK automático (11/12/2026, sexta rodada)
-Teste pedido pelo autor ("era pra ser automático toda essa adaptação"), **fora do caminho padrão**: abre com `?duel&rival=quaternius`, **só no build de desenvolvimento** (o build de produção não embute os modelos `q_*`; sem eles o jogo volta ao rival novo). Código em **`remake/src/quat/`**, explicado em `docs/PERSONAGENS.md` §10.
-- **Assets (CC0, Quaternius):** corpos Superhero Male/Female (de roupa íntima, por escolha do autor para o teste), cabelos do pacote e as animações UAL1/UAL2 (esqueleto de 65 ossos com nomes do manequim da Unreal). Empacotados por `node remake/tools/pack-quaternius.mjs` em `remake/assets/models/q_*.glb` (~7 MB).
-- **Como funciona (o padrão da Unreal):** animação base sentada no corpo todo; **camada por braço** (Layered Blend per Bone) que toca o trecho de pegar do clipe `PickUp_Table` (espelhado para a mão direita, como a Mirror Data Table) num tempo controlado; **IK com curva de peso** que leva o ponto de pegada (medido no próprio clipe: entre polegar e indicador) ao alvo por uma trajetória de mínimo solavanco; **socket**: no instante em que a mão fecha, a carta guarda a pose em relação ao osso da mão e passa a segui-lo. Nada de pose de dedo escrita à mão.
-- **Correções desta rodada:**
-  - bug de aliasing em `qToR` (a rotação da mão saía nula): a carta e o leque só transladavam com a mão, sem girar junto. Corrigido; a carta agora acompanha a mão com erro 0;
-  - segundo eixo da mão (preferência com peso) e cotovelo que escolhe sozinho o giro em torno da linha ombro–punho pelo punho neutro (abaixo do ombro, fora do tampo, velocidade limitada): a pinça passa a ser por cima da borda da carta, com os dedos descendo por ela (antes a carta ficava embaixo da palma);
-  - mesa na altura ergonômica (assento + 28 cm; antes ficava 40 cm acima do assento, com o ombro a 18 cm do tampo);
-  - pinça de pousar com o polegar embaixo e os dedos por cima (palma para baixo); mostrar = estender a carta sobre a mesa, inclinada para o jogador.
-- **Correções da revisão independente** (depois do primeiro vídeo):
-  - a mão reabria logo depois de fechar na carta e a levava aberta até a casa: o retorno de progresso do motor da pegada continuava rodando depois do fim e devolvia o clipe ao tempo da mão aberta. Agora só roda enquanto o motor anda; a mão fica fechada (tempo do clipe parado no ponto de pegada) até soltar;
-  - `reach()` não sobrescreve mais o peso do segundo eixo nem o do cotovelo quando a chamada não os passa (o `release()` trocava o cotovelo de 0 para 1 no começo da volta);
-  - `release()` só limpa o próprio motor; a camada antiga resolve a promessa pendente ao ser trocada ou largada;
-  - mostrar sem casa e sem tempo de exibição resolve "showing"/"shown";
-  - sem motor nem trava, o alvo do IK acompanha a mão animada; com o braço sem peso, giro e cotovelo voltam a zero.
-- **Medido no jogo** (relógio falso, câmera do jogador, leque de 10 → casas 0, 2 e 4; leque de 1 → casa 2):
-  - pegada: dedos·topo da carta = −0,72 (dedos descendo pela carta);
-  - erro do IK no transporte: < 2 cm, com 3 cm num quadro do alcance;
-  - ao soltar: a 0,3–1,0 cm da casa; normal 1° na casa 4 e 17–20° nas casas 0 e 2 (punho no limite de 35°); giro no plano da mesa de 38–64°, que o duelo assenta em ~0,3 s;
-  - remedido depois das correções da revisão: os mesmos números.
-- **Limitações:**
-  - não há clipe gratuito de pegar sentado: o `PickUp_Table` (em pé) só dá a forma e o tempo da mão;
-  - na casa do outro lado (4) o braço chega no limite do alcance;
-  - ao mostrar, a carta fica de cabeça para baixo do ponto de vista do jogador;
-  - a cabeça fica fora do quadro na câmera do jogador;
-  - a troca de mão conforme o lado da casa ainda não foi feita.
+#### Teste com a Quaternius (11/12/2026, sexta rodada) — removido
+Teste de "animação pronta + IK automático" com corpos e animações do pacote da Quaternius (`?rival=quaternius`). Apagado a pedido do autor em 12/12/2026: código (`remake/src/quat/`), modelos (`q_*.glb`), ferramenta de empacotamento, ganchos em `scene.js`/`assets.js` e a documentação. Os corpos de terno do jogo (Business Man e Formal Woman, também CC0 da Quaternius) ficam: são os do rival de sempre.
 
 ### Arquivo de decks refeito (27/11/2026)
 A tela "Decks e coleção" (`remake/src/lobbyui.js`, seção *arquivo*; estilos em `lobby.css`) virou três telas:

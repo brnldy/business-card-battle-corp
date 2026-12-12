@@ -1,6 +1,6 @@
 # Referências de carteado: como os outros animam quem joga carta na mesa
 
-> 11/12/2026. O estudo serve ao rival da **quinta rodada** (`remake/src/rival.js` + `remake/src/chars/`), não ao teste da Quaternius.
+> 11/12/2026. O estudo serve ao rival da **quinta rodada** (`remake/src/rival.js` + `remake/src/chars/`).
 > Marcações: **[VI]** vi no quadro (fonte + tempo); **[LI]** li na fonte (URL); **[INF]** inferência minha; **[MED]** medido por script.
 > Quando não achei algo, está escrito "não encontrei".
 > As folhas de quadros e as notas completas estão em `/tmp/claude-0/s/721702076704/scratchpad/refs/` (`sheets/`, `notes/`, `vid/`). É uma pasta temporária: se for apagada, os links e tempos abaixo bastam para refazer quase tudo. A exceção são C-nube e L-s3, gravações de transmissão da Twitch que devem expirar (seção 11).
@@ -272,27 +272,7 @@ O que já está **certo** e não deve ser perdido: pegada sem erro na pinça (0,
 
 ---
 
-## 7. Aprendizados da rodada Quaternius
-
-### Valem para o rival da quinta rodada
-
-1. **Separar forma de contato.** O padrão da Unreal (pose/clipe dá a forma; IK com **curva de peso** só corrige o contato) é o mesmo que as referências indicam: o Capote anima à mão (C-tt1, ao menos a Lourdes) e, na maioria dos lances, deixa a carta para o código. No nosso rival, a forma hoje sai inteira do otimizador. Aplicação: poses-chave escritas (como as do Liar's e do Capote) para o corpo e a mão; o IK entra com peso só onde há contato de verdade (pinça na carta do leque, mão de descanso na mesa).
-2. **Evento marcado no clipe.** `learnGrab` media no clipe o instante de fechar a mão. Aplicação: marcar no gesto o quadro de soltura e disparar ali a etiqueta/detalhe e o voo da carta (Capote C-hero 1:15.77, mesmo quadro).
-3. **Socket no instante em que a mão fecha.** Já existe na quinta rodada (`e.held` em `tasks.js:474`); a Quaternius confirmou que é o jeito certo. Manter.
-4. **Espelhar L ↔ R.** Serve para a pendência de troca de mão do leque (§9 do PERSONAGENS.md): as poses-chave do gesto são escritas para um lado e espelhadas.
-5. **Velocidade limitada / mola no cotovelo** (`qagent`, `springV`): útil para suavizar o pós-troca de pose rápida sem voltar ao sino lento.
-
-### Não valem
-
-1. **Clipes genéricos em pé** (`PickUp_Table`): não há clipe gratuito de pegar sentado; a forma não casa com a mesa (STATE.md, sexta rodada, "Limitações").
-2. **Agente que "não sabe de cartas".** As referências fazem o oposto: um gesto específico de carta por personagem, com poses desenhadas para a carta.
-3. **Levar a carta pelo ar até a casa com a palma para baixo e abrir em cima.** Nenhuma referência faz isso (a única que leva a carta até o lugar final, a Lourdes do trailer, arrasta com a palma **no tampo**, perto do corpo); deu 17–20° de erro de normal nas casas 0 e 2 e giro de 38–64° que o duelo teve de assentar (STATE.md).
-4. **Mostrar estendendo a carta sobre a mesa** (ficou de cabeça para baixo para o jogador).
-5. **Os corpos Superhero** e o esqueleto UAL: não resolvem nada do que falta (ritmo, pose, olhar).
-
----
-
-## 8. Plano de aplicação no rival da quinta rodada (priorizado)
+## 7. Plano de aplicação no rival da quinta rodada (priorizado)
 
 Tudo em `remake/src/chars/tasks.js` (`cardPlay`, `restMove`), `remake/src/chars/motion.js`, `remake/src/rival.js` e, onde dito, `remake/src/duel.js`. Cada item tem uma métrica de aceite medida no jogo com o relógio falso a 30 Hz, câmera do jogador, leque de 10 → casas 0, 2 e 4, e leque de 1 → casa 2 (o mesmo protocolo de `docs/STATE.md`).
 
@@ -331,7 +311,7 @@ Tudo em `remake/src/chars/tasks.js` (`cardPlay`, `restMove`), `remake/src/chars/
 
 ---
 
-## 9. Técnica: como vai rodar, como desenvolver, onde roda antes do navegador
+## 8. Técnica: como vai rodar, como desenvolver, onde roda antes do navegador
 
 ### 9.1 O que as referências dizem
 
@@ -378,7 +358,7 @@ Detalhes em `notes/tecnica.md`.
 
 ---
 
-## 10. Vídeos para o autor assistir
+## 9. Vídeos para o autor assistir
 
 Em ordem de utilidade. Tempos do próprio vídeo.
 
@@ -407,7 +387,7 @@ Em ordem de utilidade. Tempos do próprio vídeo.
 
 ---
 
-## 11. Correções da verificação
+## 10. Correções da verificação
 
 Dois verificadores independentes conferiram fontes e quadros (11/12/2026). O que mudou e onde:
 

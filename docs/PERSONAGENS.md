@@ -246,46 +246,7 @@ As medições foram feitas no estúdio, com o personagem sentado, a carta do leq
   - **Pronação na mulher, casa mais perto:** a pronação chega a 63–64° no pouso. Está dentro da amplitude (80°) e
     acima da faixa funcional (50°).
 
-## 10. Teste com a Quaternius (`remake/src/quat/`)
-
-Teste do caminho "animação pronta + adaptação automática", no lugar da coreografia por caso. Abre com
-`?duel&rival=quaternius`, só no build de desenvolvimento. Assets: `node remake/tools/pack-quaternius.mjs`.
-
-- **`qbody.js`:** monta o corpo do pacote (Superhero Male/Female + cabelos) com as animações UAL.
-  - Reaproveita o clipe no esqueleto do corpo pela rotação no mundo de cada osso a partir do repouso (T-pose).
-  - Espelha clipes de um lado para o outro (`_l` ↔ `_r`, reflexão pelo plano do meio), como a Mirror Data Table da
-    Unreal.
-  - `sample(clip, t)` dá a pose de um instante.
-- **`qagent.js`:** o agente. Nada aqui sabe de cartas. Por quadro:
-  1. animação base;
-  2. camada por braço (mão e dedos, ou o braço todo) tocando outro clipe num tempo controlado (a montage);
-  3. efetor que segue o alvo por trajetória de mínimo solavanco, com arco e desvio da borda da mesa, e peso de IK
-     que entra pela própria trajetória;
-  4. tronco que ajuda além do alcance confortável;
-  5. olhar;
-  6. IK de dois ossos.
-- **Eixos da mão no IK:**
-  - um eixo pedido (na pegada, o eixo polegar–indicador de través à carta): o antebraço gira (até 110°, a
-    12 rad/s) e o punho corrige o resto (até 35°);
-  - um segundo eixo opcional, com peso (preferência, não obrigação), que o punho segue por desvio (até 30°).
-- **Cotovelo:** gira em torno da linha ombro–punho procurando o punho neutro.
-  - Busca o ângulo que a mão do clipe já tem com o antebraço, para que só girar o antebraço alinhe o eixo; com o
-    segundo eixo, faz o mesmo para a direção dos dedos.
-  - Prefere o cotovelo caído, nunca sobe acima do ombro nem entra no tampo, e tem velocidade limitada.
-- **Medido no próprio clipe:** `learnGrab` (instantes de abrir e fechar, ponto e eixo da pegada) e `learnHold` (pose
-  de segurar do `Driving_Loop`, usada no leque).
-- **Socket:** `handPose` dá a pose do osso da mão no espaço do personagem. Quem segura guarda a pose do objeto em
-  relação a ela no instante em que a mão fecha.
-- **`qrival.js`:** o rival do duelo com o contrato de sempre.
-  - O leque fica preso à mão esquerda.
-  - A direita joga: abre a mão como no clipe e chega à borda de cima da carta, com os dedos descendo por ela;
-    fecha (o trecho do clipe), prende a carta e tira do leque.
-  - Para pousar: leva com a palma para baixo (polegar embaixo, dedos por cima) até a casa e abre a mão (o clipe de
-    trás para a frente). O duelo assenta a carta.
-  - Para mostrar: estende a carta sobre a mesa, inclinada para o jogador.
-- **Medidas e limitações:** `docs/STATE.md` (sexta rodada).
-
-## 11. Referências
+## 10. Referências
 
 Números com fonte, por chave. As anotações completas da pesquisa estão nos comentários de `anatomy.js`, `body.js`, `joints.js`, `ik.js`, `hand.js` e `motion.js`.
 
