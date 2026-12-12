@@ -397,8 +397,11 @@ export function cardPlay(perf, { cardNow, card, place = null, show = 0, speed = 
         const q = tiltedPlace(rel0.p, rel0.q, beta).q, g0 = gripForCard(rel0.p, q, c);
         let low = Infinity; for (const v of pts) low = Math.min(low, v.clone().applyQuaternion(g0.q).y + g0.p.y);
         const lift = Math.max(0, tb.top + 0.03 - low);
-        const rP = costOf(tReach, gripForCard(rel0.p.clone().add(V3(0, lift, 0)), q, c));
-        const cp = rP.cost + 40 * lift * lift + 0.3 * beta * beta;
+        // medida com o tronco reto (é com ele que a mão chega na soltura) e com o punho perto do neutro: a mão
+        // joga de palma para baixo, alinhada ao antebraço — punho dobrado para trás ou de lado é o "pulso quebrado"
+        const rP = costOf(trunkZero(), gripForCard(rel0.p.clone().add(V3(0, lift, 0)), q, c));
+        const w = rP.ang.wrist, bend = Math.max(0, Math.abs(w.flex ?? 0) - 15 * D) ** 2 + Math.max(0, Math.abs(w.dev ?? 0) - 10 * D) ** 2;
+        const cp = rP.cost + 12 * bend + 40 * lift * lift + 0.3 * beta * beta;
         if (!bp.ang || cp < bp.cp) bp = { cp, beta, lift, ang: rP.ang };
       }
     } else if (place) {
