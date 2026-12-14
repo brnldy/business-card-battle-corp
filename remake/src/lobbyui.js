@@ -5,6 +5,7 @@ import { CARDS, RIVALS } from './cards.js';
 import { asset } from './assets.js';
 import { settings, cleanName, MAX_NAME } from './settings.js';
 import { sfx } from './audio.js';
+import { zoomCard, isZoomClick } from './zoom.js';
 import { save } from './save.js';
 import { logoUrl, backUrl } from './cosmetics.js';
 import * as C from './hud/components.js';
@@ -94,6 +95,11 @@ export class LobbyUI {
     this.labels.innerHTML = lobby.hot.map((h) => `<button class="lb-label" data-a="open" data-id="${h.id}"><b>${esc(h.label)}</b><span>${esc(h.sub)}</span><i class="lb-dot hidden"></i></button>`).join('');
     this.labelEls = new Map([...this.labels.children].map((el) => [el.dataset.id, el]));
 
+    // carta grande: Shift + clique ou botão do scroll numa carta da coleção/deck (sem adicionar ou tirar do deck)
+    const zoomAt = (e) => { const t = isZoomClick(e) && e.target.closest?.('[data-card]'); if (!t) return false; e.preventDefault(); e.stopPropagation(); zoomCard(t.dataset.card); return true; };
+    root.addEventListener('click', (e) => { if (e.shiftKey && e.target.closest?.('[data-card]')) { e.preventDefault(); e.stopPropagation(); } }, true);
+    root.addEventListener('pointerdown', zoomAt, true);
+    root.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-card]'); if (t && this.panel === 'deck' && this.ed) { e.preventDefault(); this.deckRemove(t.dataset.card); } });
     // trituradora: arrastar uma carta da grade até a máquina

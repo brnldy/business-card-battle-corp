@@ -165,6 +165,16 @@ function bell(f, t, vol = 0.2, d = 1.4, bus = sfxBus) {
     tone({ f: f * m, t, a: 0.002, d: d / (1 + i * 0.9), vol: vol * v, bus, rev: 0.5 }));
 }
 
+// peças para os sons mais "orgânicos" (arroto, peido, avião, moscas): cada uma se desliga sozinha no fim
+function osc(type, f, t, stopAt) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.start(t); o.stop(stopAt ?? t + 4); return o; }
+function filt(type, f, q = 1) { const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; return fl; }
+function vca(t, a, d, peak) { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + Math.max(a, d * 0.7)); g.gain.exponentialRampToValueAtTime(0.0001, t + d); return g; }
+function wobble(param, type, f, depth, t, d) { const l = ctx.createOscillator(), g = ctx.createGain(); l.type = type; l.frequency.value = f * rnd(0.9, 1.1); g.gain.value = depth; l.connect(g).connect(param); l.start(t); l.stop(t + d + 0.1); }
+function noiseSrc(brown, t, d) { const s = ctx.createBufferSource(); s.buffer = brown ? brownBuf : noiseBuf; s.loop = true; s.start(t, rnd(0, 1.5)); s.stop(t + d + 0.1); return s; }
+function formants(src, out, list) { for (const [f, q, v] of list) { const fl = filt('bandpass', f, q), g = ctx.createGain(); g.gain.value = v * 3; src.connect(fl).connect(g).connect(out); } }
+function revSend(node, v) { const r = ctx.createGain(); r.gain.value = v; node.connect(r).connect(reverb); }
+function beep(f, t, d, vol) { const o = osc('sine', f, t, t + d + 0.05), o2 = osc('square', f, t, t + d + 0.05), g = ctx.createGain(), g2 = ctx.createGain(); g2.gain.value = 0.18; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.setValueAtTime(vol, t + d - 0.01); g.gain.linearRampToValueAtTime(0, t + d); o.connect(g); o2.connect(g2).connect(g); g.connect(sfxBus); }
+
 const SFX = {
   hover() { tone({ f: rnd(1900, 2100), type: 'square', d: 0.018, vol: 0.025 }); },
   select() { tone({ f: 1250, type: 'square', d: 0.03, vol: 0.06 }); tone({ f: 1870, type: 'square', t: now() + 0.03, d: 0.04, vol: 0.05 }); },
@@ -244,7 +254,6 @@ const SFX = {
   // ── animações próprias das cartas (cardfx.js) ──
   clap() { noise({ type: 'bandpass', f: 1400, q: 0.9, a: 0.001, d: 0.09, vol: 0.9, rev: 0.6 }); tone({ f: 170, f2: 90, d: 0.12, vol: 0.4, rev: 0.5 }); noise({ type: 'lowpass', f: 600, d: 0.25, vol: 0.2, rev: 0.9, t: now() + 0.04 }); },
   choir() { [261.6, 329.6, 392, 523.3].forEach((f, i) => { tone({ f, type: 'triangle', a: 0.35, d: 1.3, vol: 0.07, rev: 1, detune: rnd(-12, 12) }); tone({ f: f * 1.003, type: 'sine', t: now() + 0.05 * i, a: 0.4, d: 1.2, vol: 0.05, rev: 1 }); }); bell(1568, now() + 0.1, 0.04, 1.8); },
-  acBeep() { [0, 0.16].forEach((dt) => tone({ f: 2730, type: 'square', t: now() + dt, d: 0.07, vol: 0.06 })); noise({ type: 'lowpass', f: 300, a: 0.2, d: 1.1, vol: 0.3, brown: true, t: now() + 0.25 }); },
   shutter() { noise({ type: 'highpass', f: 3000, d: 0.03, vol: 0.35 }); noise({ type: 'bandpass', f: 1600, q: 3, d: 0.05, vol: 0.3, t: now() + 0.06 }); tone({ f: 3800, f2: 900, type: 'sine', t: now() + 0.07, d: 0.25, vol: 0.05 }); },
   stare() { tone({ f: 55, d: 1.4, vol: 0.45, rev: 0.6 }); tone({ f: 58.3, type: 'sawtooth', a: 0.3, d: 1.1, vol: 0.06, rev: 0.6 }); for (let i = 0; i < 5; i++) tone({ f: rnd(1800, 3200), type: 'sine', t: now() + 0.2 + i * 0.12, d: 0.3, vol: 0.02, rev: 1 }); },
   chomp() { noise({ type: 'lowpass', f: 900, f2: 200, d: 0.12, vol: 0.6 }); tone({ f: 120, f2: 60, d: 0.1, vol: 0.4 }); noise({ type: 'bandpass', f: 2200, q: 4, d: 0.04, vol: 0.2, t: now() + 0.05 }); },
@@ -256,6 +265,57 @@ const SFX = {
   crack() { for (let i = 0; i < 9; i++) noise({ type: 'highpass', f: rnd(3000, 8000), t: now() + i * rnd(0.008, 0.03), d: 0.025, vol: 0.28 }); bell(3300, now(), 0.04, 0.4); tone({ f: 140, f2: 70, d: 0.12, vol: 0.25 }); },
   thaw() { noise({ type: 'bandpass', f: 600, f2: 2400, q: 1.2, a: 0.4, d: 0.8, vol: 0.12 }); for (let i = 0; i < 5; i++) tone({ f: rnd(900, 1600), type: 'sine', t: now() + 0.2 + i * rnd(0.08, 0.18), d: 0.06, vol: 0.04, rev: 0.6 }); },
   notify() { tone({ f: 1568, type: 'sine', d: 0.09, vol: 0.09 }); tone({ f: 2093, type: 'sine', t: now() + 0.1, d: 0.14, vol: 0.09 }); },
+  // ───── cartas novas: sons do mundo real, sintetizados (sem arquivo) ─────
+  // Bolsonaro Jimin: arroto grave e áspero (pulsos de garganta irregulares passando por formantes de vogal "ô")
+  burp() {
+    const t = now(), dur = rnd(0.7, 0.85), o = osc('sawtooth', 96, t), out = vca(t, 0.03, dur, 0.55);
+    o.frequency.linearRampToValueAtTime(112, t + 0.1); o.frequency.linearRampToValueAtTime(74, t + dur);
+    wobble(o.frequency, 'square', 23, 16, t, dur); // garganta tremendo
+    const rough = ctx.createGain(); rough.gain.value = 0.65; wobble(rough.gain, 'sine', 31, 0.35, t, dur);
+    o.connect(rough); formants(rough, out, [[380, 4, 1], [820, 5, 0.6], [2300, 6, 0.12]]);
+    const n = noiseSrc(true, t, dur), nf = filt('bandpass', 520, 1.5); n.connect(nf).connect(rough);
+    out.connect(sfxBus); revSend(out, 0.25);
+  },
+  // Carniça: peido curto, molhado no fim
+  fart() {
+    const t = now(), dur = rnd(0.32, 0.42), o = osc('sawtooth', 150, t), out = vca(t, 0.01, dur, 0.5);
+    o.frequency.exponentialRampToValueAtTime(82, t + dur);
+    wobble(o.frequency, 'triangle', 38, 28, t, dur);
+    const flap = ctx.createGain(); flap.gain.value = 0.55; wobble(flap.gain, 'square', 47, 0.45, t, dur);
+    const lp = filt('lowpass', 680, 3); o.connect(flap).connect(lp).connect(out);
+    const n = noiseSrc(true, t, dur), nf = filt('lowpass', 420, 1), ng = ctx.createGain(); ng.gain.value = 0.9; n.connect(nf).connect(ng).connect(flap);
+    out.connect(sfxBus);
+    noise({ type: 'lowpass', f: 900, f2: 250, t: t + dur - 0.05, d: 0.08, vol: 0.25, brown: true }); // "pfft" final
+  },
+  // Férias: avião decolando (rugido de turbina que cresce, apito agudo subindo e passa da esquerda para a direita)
+  plane() {
+    const t = now(), dur = 3.4, pan = ctx.createStereoPanner(); pan.pan.setValueAtTime(-0.8, t); pan.pan.linearRampToValueAtTime(0.8, t + dur);
+    const roar = noiseSrc(false, t, dur), rf = filt('lowpass', 300, 0.7), rg = ctx.createGain();
+    rf.frequency.setValueAtTime(300, t); rf.frequency.exponentialRampToValueAtTime(2600, t + 2); rf.frequency.exponentialRampToValueAtTime(900, t + dur);
+    rg.gain.setValueAtTime(0.0001, t); rg.gain.exponentialRampToValueAtTime(0.5, t + 1.9); rg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    roar.connect(rf).connect(rg).connect(pan);
+    const rumble = noiseSrc(true, t, dur), uf = filt('lowpass', 140, 0.7), ug = ctx.createGain();
+    ug.gain.setValueAtTime(0.0001, t); ug.gain.exponentialRampToValueAtTime(0.9, t + 1.5); ug.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    rumble.connect(uf).connect(ug).connect(pan);
+    const whine = osc('sawtooth', 700, t), wf = filt('bandpass', 2000, 9), wg = ctx.createGain();
+    whine.frequency.exponentialRampToValueAtTime(2900, t + 2.2); whine.frequency.exponentialRampToValueAtTime(2300, t + dur);
+    wf.frequency.setValueAtTime(1400, t); wf.frequency.exponentialRampToValueAtTime(3000, t + 2.2);
+    wg.gain.setValueAtTime(0.0001, t); wg.gain.exponentialRampToValueAtTime(0.05, t + 1.6); wg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    whine.connect(wf).connect(wg).connect(pan); whine.stop(t + dur + 0.1);
+    pan.connect(sfxBus); revSend(pan, 0.3);
+  },
+  // Fila das Marmitas: a porta do micro-ondas bate e ele liga (zumbido); no fim, o apito de 3 vezes
+  microStart() {
+    noise({ type: 'lowpass', f: 1200, f2: 300, d: 0.08, vol: 0.4 }); tone({ f: 95, f2: 60, d: 0.1, vol: 0.35 });
+    noise({ type: 'lowpass', f: 260, a: 0.15, d: 1.6, vol: 0.35, brown: true, t: now() + 0.12 });
+    tone({ f: 120, type: 'sawtooth', a: 0.15, d: 1.6, vol: 0.025, t: now() + 0.12 });
+  },
+  microDone() { for (let i = 0; i < 3; i++) beep(2050, now() + i * 0.62, 0.36, 0.075); },
+  // 18 Horas: o relógio de cabeceira badala (uma vez a cada turno enquanto a carta dura)
+  clockChime() { const t = now(); bell(311, t, 0.3, 4.2); bell(622.5, t + 0.004, 0.08, 2.4); tone({ f: 155.6, t, a: 0.01, d: 3.5, vol: 0.18, rev: 0.9 }); noise({ type: 'highpass', f: 3500, d: 0.02, vol: 0.15, t }); },
+  clockTick() { noise({ type: 'bandpass', f: 4200, q: 6, d: 0.012, vol: 0.12 }); },
+  // Matte: estalinho de língua "tsc" (acompanha o dedo balançando)
+  tsk() { noise({ type: 'highpass', f: 2600, a: 0.001, d: 0.018, vol: 0.55 }); tone({ f: 1900, f2: 900, d: 0.014, vol: 0.12 }); },
   win() {
     [0, 0.16, 0.32, 0.6].forEach((dt, i) => bell([784, 988, 1175, 1568][i], now() + dt, 0.13, 2.4));
     for (let i = 0; i < 16; i++) tone({ f: rnd(2600, 5200), type: 'triangle', t: now() + 0.5 + i * 0.05, d: 0.06, vol: 0.05 });
@@ -278,6 +338,31 @@ export function sfx(name, delay = 0) {
     try { if (!playFile(name)) fn(); } catch (e) { /* áudio nunca deve quebrar o jogo */ }
   };
   delay > 0 ? setTimeout(run, delay) : run();
+}
+
+// ───────── moscas da Carniça: zumbido contínuo enquanto ela está na mesa ─────────
+// duas moscas, cada uma com o seu vaivém (chega perto, se afasta, troca de lado); liga e desliga com fade
+let flies = null;
+export function setFlies(on) {
+  if (!ctx || !started) return;
+  if (!flies) {
+    if (!on) return;
+    const bus = ctx.createGain(); bus.gain.value = 0.0001; bus.connect(sfxBus);
+    for (let i = 0; i < 2; i++) {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 205 + i * 37;
+      const drift = ctx.createOscillator(), dg = ctx.createGain(); drift.frequency.value = 0.6 + i * 0.37; dg.gain.value = 22; drift.connect(dg).connect(o.frequency);
+      const wing = ctx.createOscillator(), wg = ctx.createGain(); wing.frequency.value = 7 + i * 3; wg.gain.value = 9; wing.connect(wg).connect(o.frequency);
+      const bp = filt('bandpass', 700 + i * 300, 0.8), amp = ctx.createGain(); amp.gain.value = 0.5;
+      const near = ctx.createOscillator(), ng = ctx.createGain(); near.frequency.value = 0.21 + i * 0.13; ng.gain.value = 0.48; near.connect(ng).connect(amp.gain);
+      const pan = ctx.createStereoPanner(), side = ctx.createOscillator(), sg = ctx.createGain(); side.frequency.value = 0.17 + i * 0.09; sg.gain.value = 0.85; side.connect(sg).connect(pan.pan);
+      o.connect(bp).connect(amp).connect(pan).connect(bus);
+      [o, drift, wing, near, side].forEach((x) => x.start());
+    }
+    flies = { bus, on: false };
+  }
+  if (flies.on === on) return;
+  flies.on = on;
+  flies.bus.gain.setTargetAtTime(on ? 0.06 : 0.0001, now(), on ? 0.4 : 0.25);
 }
 
 // ───────── ambiente: zumbido de lâmpada fluorescente, ar-condicionado, sala ─────────

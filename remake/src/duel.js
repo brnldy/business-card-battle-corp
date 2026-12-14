@@ -12,12 +12,13 @@ import { RIVALS } from './cards.js';
 import { CARD, LAYOUT, TABLE, cardFaceTexture, cardBackTexture, money, coinTexture } from './textures.js';
 import { cardMaterial, glowMaterial, tween, wait, ease, LAYER, cardMats } from './gfx.js';
 import { T as TH } from './theme.js';
-import { sfx, setMusicMode } from './audio.js';
+import { sfx, setMusicMode, setFlies } from './audio.js';
 import { settings } from './settings.js';
 import { describeEvent } from './log.js';
 import { CardFX } from './cardfx.js';
 import { RIVAL_LOOKS } from './scene.js';
 import { FrostScreen } from './frost.js';
+import { zoomCard, isZoomClick } from './zoom.js';
 
 const ME = 0, OP = 1;
 const C_money = (n) => `$ ${Math.round(n).toLocaleString('pt-BR')}`;
@@ -293,6 +294,7 @@ export class Duel {
         }
         case 'turnStart': {
           this.started = true;
+          if (this.started && this.state.players.some((p) => p.effects.some((x) => x && !x.faceDown && x.cardId === 'BCB-023'))) this.fx.chime(); // 18 Horas: o relógio badala a cada turno
           const mine = e.player === ME;
           this.ui.banner(mine ? 'Sua vez' : `Vez de ${this.names[OP]}`, `turno ${e.turn}`, mine ? 'me' : 'foe');
           sfx(mine ? 'turn' : 'turnFoe');
@@ -347,7 +349,7 @@ export class Duel {
           this.refreshChips(); await wait(D(420));
           break;
         }
-        case 'wipe': { this.ui.banner('Tá feio isso aí', 'faz de novo', 'trap'); await this.fx.fingerBeam(e.player); break; }
+        case 'wipe': { this.ui.banner('Tá feio isso aí', 'faz de novo', 'trap'); await this.fx.nope(); break; }
         case 'vacation': { const p = posOf(e.uid); if (p) this.floatAt(p, 'de férias por 5 turnos', 'info'); await wait(D(300)); break; }
         case 'wait': { this.ui.banner('Fila das marmitas', `${e.player === ME ? 'você espera' : `${this.names[OP]} espera`} 2 turnos`, e.player === ME ? 'foe' : 'me'); await this.fx.microwave(e.player); break; }
         case 'peace': { this.ui.banner('Happy Oro!', 'ninguém ataca por 2 rodadas', 'me'); await wait(D(500)); break; }
@@ -694,8 +696,10 @@ export class Duel {
   bindInput() {
     const el = this.gfx.renderer.domElement;
     el.addEventListener('pointermove', (e) => { this.mouse.x = e.clientX / this.gfx.w; this.mouse.y = e.clientY / this.gfx.h; this.onMove(e); });
-    el.addEventListener('pointerdown', (e) => { if (!this.active) return; if (e.button === 2) { this.cancel(); return; } this.mouse.x = e.clientX / this.gfx.w; this.mouse.y = e.clientY / this.gfx.h; const h = this.pick(); this.mouse.down = { x: e.clientX, y: e.clientY, uid: h.uid ?? null, pick: h.pick ?? null }; });
-    window.addEventListener('pointerup', (e) => { if (!this.active || e.button === 2) return; this.onUp(e); });
+    el.addEventListener('pointerdown', (e) => { if (!this.active) return; if (e.button === 2) { this.cancel(); return; }
+      if (isZoomClick(e)) { e.preventDefault(); this.mouse.x = e.clientX / this.gfx.w; this.mouse.y = e.clientY / this.gfx.h; const z = this.pick(), info = z.uid && this.detailFor(z.uid); if (info?.cardId) zoomCard(info.cardId); this.mouse.down = null; return; } // carta grande (carta virada do rival não abre)
+      this.mouse.x = e.clientX / this.gfx.w; this.mouse.y = e.clientY / this.gfx.h; const h = this.pick(); this.mouse.down = { x: e.clientX, y: e.clientY, uid: h.uid ?? null, pick: h.pick ?? null }; });
+    window.addEventListener('pointerup', (e) => { if (!this.active || e.button === 2 || isZoomClick(e)) return; this.onUp(e); });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => {
       if (!this.active || e.target.tagName === 'INPUT') return;
@@ -1164,19 +1168,22 @@ export class Duel {
     }
     this.flick = Math.max(0, (this.flick ?? 0) - dt * 1.8);
     const fl = (this.flick > 0 && Math.sin(t * 90) > 0.2 ? 1 - this.flick * 0.7 : 1) * (this.lampOn ?? 1);
-    R.lamp.intensity = R.lampBase * fl;
-    // 18 Horas na mesa: a luminária fica alaranjada de fim de tarde enquanto o efeito dura
+    // 18 Horas na mesa: a sala escurece e a luminária fica alaranjada de fim de tarde enquanto o efeito dura
     const dusk = this.state?.players.some((p) => p.effects.some((x) => x && !x.faceDown && x.cardId === 'BCB-023')) ? 1 : 0;
     this.duskK = (this.duskK ?? 0) + (dusk - (this.duskK ?? 0)) * Math.min(1, dt * 1.5);
+    R.lamp.intensity = R.lampBase * fl * (1 - this.duskK * 0.55);
     this.lampCol0 ??= R.lamp.color.clone();
-    R.lamp.color.copy(this.lampCol0).lerp(DUSK, this.duskK * 0.75);
+    R.lamp.color.copy(this.lampCol0).lerp(DUSK, this.duskK * 0.6);
     // Carniça na mesa (nuvem verde com moscas) e bolo do Happy Oro durante a paz
     if (this.state && this.active) {
       const st = this.state, fogSides = new Set([0, 1].filter((sd) => st.players[sd].creatures.some((c) => c && c.cardId === 'BCB-028')));
-      this.fx.tick(dt, t, { fogSides, peace: (st.peaceUntilTurn ?? 0) >= st.turn && st.phase !== 'over' });
-    }
+      const clocks = new Map(); // 18 Horas pousada na mesa (não enquanto ainda está sendo mostrada)
+      for (const pl of st.players) for (const x of pl.effects) if (x && !x.faceDown && x.cardId === 'BCB-023') { const c = this.cards.get(x.uid); if (c?.place?.kind === 'fx' && c.group.position.distanceTo(c.tPos) < 0.05) clocks.set(x.uid, c.group.position); }
+      this.fx.tick(dt, t, { fogSides, clocks, peace: (st.peaceUntilTurn ?? 0) >= st.turn && st.phase !== 'over' });
+      setFlies(fogSides.size > 0 && st.phase !== 'over');
+    } else setFlies(false);
     if (R.bulb) R.bulb.material.color.setRGB(1 * fl, 0.89 * fl, 0.66 * fl);
-    R.cold.intensity = R.coldBase * (0.35 + 0.65 * fl);
+    R.cold.intensity = R.coldBase * (0.35 + 0.65 * fl) * (1 - (this.duskK ?? 0) * 0.6);
     const bad = (Math.sin(t * 3.1) > 0.93 || Math.random() < 0.01) ? 0.15 : 1;
     R.tubes.forEach((m, i) => { const v = (0.35 + 0.65 * fl) * (i === 0 ? bad : 1); if (m.emissiveIntensity !== undefined && m.isMeshStandardMaterial) m.emissiveIntensity = 2.2 * v; else m.color.setRGB(1.9 * v, 2.0 * v, 1.95 * v); });
     // câmera

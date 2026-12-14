@@ -119,3 +119,12 @@ body.theme-buckshot .title-block h1 { text-shadow: 1.5px 0 rgba(255, 60, 40, 0.3
 .sl-card footer button { flex: 1; padding: 8px 10px; }
 .sl-card footer button.ghost { flex: 0; }
 .lb-top { display: flex; gap: 8px; }
+
+/* ───────── carta em tamanho grande (zoom.js): botão do scroll ou Shift + clique ───────── */
+.cz { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgba(6, 8, 7, 0.45); animation: cz-fade 0.18s ease-out; cursor: default; }
+.cz__card { position: relative; margin: 0; height: min(1100px, calc(100vh - 56px)); aspect-ratio: 788 / 1100; max-width: calc(100vw - 56px); animation: cz-pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+.cz__card img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; filter: drop-shadow(0 22px 40px rgba(0, 0, 0, 0.75)); }
+.cz__x { position: absolute; top: -14px; right: -14px; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border-radius: 50%; background: #f7f1df; color: #17110c; border: 3px solid #17110c; box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.8); font: 700 18px/1 system-ui, sans-serif; cursor: pointer; }
+.cz__x:hover, .cz__x:focus-visible { background: #f2b94c; outline: none; }
+@keyframes cz-fade { from { opacity: 0; } }
+@keyframes cz-pop { from { transform: scale(0.9); opacity: 0; } }

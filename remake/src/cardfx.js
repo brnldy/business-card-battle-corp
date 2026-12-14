@@ -81,14 +81,6 @@ function drawLCD(g, W, H) {
   g.fillStyle = '#0c1a10'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#86ff9a'; g.shadowColor = '#86ff9a'; g.shadowBlur = 10; g.font = `700 ${Math.round(H * 0.78)}px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('16°', W / 2, H / 2 + 3);
 }
-// cartão de ponto amarelado (18 Horas)
-function drawTimecard(g, W, H) {
-  g.fillStyle = '#d8cfa8'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(20,17,12,0.55)'; g.lineWidth = 2; for (let y = 60; y < H; y += 26) { g.beginPath(); g.moveTo(10, y); g.lineTo(W - 10, y); g.stroke(); }
-  g.fillStyle = INK; g.font = `700 24px ${MONO}`; g.textAlign = 'center'; g.fillText('CARTÃO DE PONTO', W / 2, 38);
-  g.font = `400 16px ${MONO}`; g.textAlign = 'left'; ['08:02', '12:00', '13:07'].forEach((t, i) => g.fillText(t, 22, 80 + i * 26));
-  grime(g, W, H, 60, 7);
-}
 // embalagem do chocolate (Kit Kat) e o ingresso (Sorteio)
 function drawWrapper(g, W, H) {
   g.fillStyle = '#8f1a14'; g.fillRect(0, 0, W, H);
@@ -107,6 +99,18 @@ function drawTicket(g, W, H) {
 function drawMicroLCD(g, W, H, text) {
   g.fillStyle = '#071208'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#7dff8c'; g.shadowColor = '#7dff8c'; g.shadowBlur = 8; g.font = `700 ${Math.round(H * 0.7)}px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 2);
+}
+// mostrador do relógio de cabeceira: creme envelhecido, algarismos romanos, manchas e uma trinca
+function drawClockFace(g, W, H) {
+  const cx = W / 2, cy = H / 2, R = W / 2;
+  const gr = g.createRadialGradient(cx, cy, R * 0.1, cx, cy, R); gr.addColorStop(0, '#efe3c4'); gr.addColorStop(1, '#b9a679');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 7; i++) { g.fillStyle = `rgba(${90 + i * 6},${70 + i * 4},30,0.13)`; g.beginPath(); g.arc(Math.random() * W, Math.random() * H, 8 + Math.random() * 26, 0, 7); g.fill(); }
+  g.strokeStyle = '#2a2116'; g.fillStyle = '#2a2116';
+  for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, r0 = i % 5 ? R * 0.86 : R * 0.8; g.lineWidth = i % 5 ? 2 : 5; g.beginPath(); g.moveTo(cx + Math.sin(a) * r0, cy - Math.cos(a) * r0); g.lineTo(cx + Math.sin(a) * R * 0.92, cy - Math.cos(a) * R * 0.92); g.stroke(); }
+  g.font = `700 ${Math.round(R * 0.2)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  ['XII', 'III', 'VI', 'IX'].forEach((t, i) => { const a = (i / 4) * Math.PI * 2; g.fillText(t, cx + Math.sin(a) * R * 0.62, cy - Math.cos(a) * R * 0.62); });
+  g.strokeStyle = 'rgba(40,30,20,0.55)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx + R * 0.2, cy - R * 0.9); g.lineTo(cx + R * 0.05, cy - R * 0.45); g.lineTo(cx + R * 0.22, cy - R * 0.1); g.stroke();
 }
 // capa do passaporte
 function drawPassport(g, W, H) {
@@ -136,6 +140,44 @@ function hand() {
   [[-0.062, 0.1], [-0.021, 0.125], [0.021, 0.12], [0.062, 0.095]].forEach(([z, h]) => g.add(B(0.045, h, 0.036, skin, 0, 0.1 + h / 2, z)));
   const th = B(0.045, 0.1, 0.04, skin, 0.005, 0.0, 0.1); th.rotation.x = 0.7; g.add(th);
   g.add(C(0.07, 0.07, 0.05, 7, shirt, 0, -0.12, 0), C(0.085, 0.085, 0.16, 7, suit, 0, -0.22, 0));
+  return g;
+}
+// MATTE · mão sozinha, do tamanho da mão dos personagens (pulso para cima), palma para a câmera:
+// indicador em pé, os outros dedos fechados e o polegar cruzado por cima deles. userData.index gira o indicador.
+function nopeHand() {
+  const g = new THREE.Group(), skin = mat(0x8f6a4e, { emissiveIntensity: 0 }), crease = mat(0x5e4330, { emissiveIntensity: 0 });
+  g.add(C(0.074, 0.066, 0.1, 7, skin, 0, -0.05, 0));                       // pulso
+  g.add(B(0.2, 0.21, 0.08, skin, 0, 0.105, 0));                            // palma
+  g.add(B(0.15, 0.012, 0.004, crease, -0.01, 0.12, 0.041));                // linha da palma
+  [[0.022, 0.047, 1], [-0.026, 0.045, 0.96], [-0.071, 0.04, 0.85]].forEach(([x, w, l]) => { // médio, anelar e mindinho dobrados
+    g.add(B(w, 0.056, 0.085 * l, skin, x, 0.226, 0.034));
+    g.add(B(w * 0.95, 0.075 * l, 0.046, skin, x, 0.182, 0.074));
+  });
+  const th0 = B(0.072, 0.105, 0.05, skin, 0.072, 0.075, 0.042); th0.rotation.z = -0.3; g.add(th0); // base do polegar
+  const th1 = B(0.046, 0.115, 0.046, skin, 0.028, 0.152, 0.108); th1.rotation.z = 1.25; g.add(th1); // polegar por cima dos dedos
+  const idx = new THREE.Group(); idx.position.set(0.07, 0.21, 0); g.add(idx); // indicador em pé
+  idx.add(B(0.05, 0.1, 0.05, skin, 0, 0.05, 0), B(0.046, 0.076, 0.046, skin, 0, 0.137, 0), B(0.042, 0.062, 0.042, skin, 0, 0.205, 0));
+  idx.add(B(0.032, 0.04, 0.006, mat(0xd8c0a8), 0, 0.212, -0.022));         // unha (aparece quando a mão gira)
+  g.userData.index = idx;
+  return g;
+}
+const CLOCK_S = K * 1.7; // o relógio fica maior que a carta para se ler de longe
+// 18 HORAS · relógio de cabeceira antigo, dourado e gasto, com dois sinos em cima, martelinho e pezinhos
+function bedClock(faceMap) {
+  const g = new THREE.Group(), gold = mat(0xc89a3c, { emissiveIntensity: 0.32 }), old = mat(0x7a5e28, { emissiveIntensity: 0.18 }), ink = mat(0x18120c, { emissiveIntensity: 0 });
+  const body = C(0.085, 0.085, 0.05, 12, gold, 0, 0.13, -0.002); body.rotation.x = Math.PI / 2; g.add(body);
+  const bezel = part(new THREE.TorusGeometry(0.082, 0.011, 4, 16), gold, 0, 0.13, 0.025); g.add(bezel);
+  const faceM = new THREE.MeshLambertMaterial({ map: faceMap, emissive: 0xffffff, emissiveMap: faceMap, emissiveIntensity: 0.65 });
+  g.add(part(new THREE.CircleGeometry(0.074, 20), faceM, 0, 0.13, 0.024));
+  const hand = (len, w, m, z) => { const pv = new THREE.Group(); pv.position.set(0, 0.13, z); pv.add(B(w, len, 0.003, m, 0, len / 2 - 0.008, 0)); g.add(pv); return pv; };
+  const hour = hand(0.045, 0.009, ink, 0.027), minute = hand(0.062, 0.006, ink, 0.029), second = hand(0.066, 0.0028, mat(0x8a1d14, { emissiveIntensity: 0.2 }), 0.031);
+  g.add(S(0.007, gold, 0, 0.13, 0.033, 6, 4));
+  const bell = (sx) => { const b = part(new THREE.SphereGeometry(0.042, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2), gold, sx * 0.056, 0.212, -0.006); b.rotation.z = -sx * 0.55; return b; };
+  g.add(bell(-1), bell(1), C(0.004, 0.004, 0.06, 5, old, 0, 0.225, -0.006));
+  const hammer = new THREE.Group(); hammer.position.set(0, 0.214, 0.012); hammer.add(C(0.003, 0.003, 0.05, 4, old, 0, 0.025, 0), S(0.009, old, 0, 0.05, 0, 6, 4)); g.add(hammer);
+  const handle = part(new THREE.TorusGeometry(0.03, 0.006, 4, 10, Math.PI), old, 0, 0.245, -0.03); g.add(handle);
+  [-1, 1].forEach((sx) => { const l = C(0.007, 0.012, 0.05, 5, old, sx * 0.05, 0.035, 0); l.rotation.z = sx * 0.45; g.add(l); });
+  g.userData = { hour, minute, second, hammer };
   return g;
 }
 // carimbo de borracha: pegador de madeira e base com borracha vermelha
@@ -189,7 +231,7 @@ export class CardFX {
     o.traverse((c) => { if (c.isMesh) { c.geometry.dispose(); (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose()); } if (c.isLight) c.dispose?.(); });
   }
   /** limpa tudo (fim de partida, sair do duelo) */
-  clear() { for (const o of [...this.live]) this.kill(o); this.fogs?.clear(); this.cakeObj = null; }
+  clear() { for (const o of [...this.live]) this.kill(o); this.fogs?.clear(); this.clocks?.clear(); this.cakeObj = null; }
   pop(o, ms = 280, to = K) { return tween(D(ms), (k) => o.scale.setScalar(Math.max(0.001, to * k)), ease.back); }
   vanish(o, ms = 240) { const s0 = o.scale.x; return tween(D(ms), (k) => o.scale.setScalar(Math.max(0.001, s0 * (1 - k))), ease.in).then(() => this.kill(o)); }
   /** onda de choque: um anel deitado que abre e some */
@@ -343,33 +385,28 @@ export class CardFX {
   // ───────── cartas novas (13/12/2026) ─────────
 
   /** MATTE · Tá feio isso aí, faz de novo: um dedo aponta do alto e um raio varre a fileira do rival */
-  async fingerBeam(side) {
-    const row = side === 0 ? LAYOUT.myCr : LAYOUT.oppCr, z = row[0].z;
-    const h = this.add(hand(), V(-2.2, 2.3, z)); h.rotation.set(0, 0, Math.PI); // dedos para baixo
-    const beamM = glow(0xfff4cf, 2.2), beam = part(new THREE.CylinderGeometry(0.07, 0.035, 2.1, 6), beamM, 0, 1.25, 0); // a mão está de cabeça para baixo: +y local aponta para a mesa
-    beam.castShadow = false; beam.visible = false; h.add(beam);
-    const light = new THREE.PointLight(0xfff1c4, 0, 4, 1.5); light.position.set(0, 2.1, 0); h.add(light);
-    await this.pop(h, 300, 1.4);
-    sfx('zap'); this.d.pulse('uFlash', 0.4, 300, [1, 0.97, 0.85]); beam.visible = true;
-    await tween(D(900), (k) => {
-      h.position.x = lerp(-2.2, 2.2, k); light.intensity = 6;
-      if (Math.random() < 0.5) this.d.sparks(V(h.position.x, 0.06, z), 4);
-      if (Math.random() < 0.3) this.d.puff(V(h.position.x, 0.08, z), 3, [0.92, 0.9, 0.82]); // papel picado
-    }, ease.inOut);
-    this.d.bump(0.35); this.d.lampKick(1);
-    beam.visible = false; light.intensity = 0;
-    await this.vanish(h, 240);
+  /** MATTE · "Tá feio isso aí": uma mão do tamanho da dos personagens flutua no centro da mesa e balança o indicador dizendo não (2 vezes) */
+  async nope() {
+    const h = nopeHand(), idx = h.userData.index;
+    h.rotation.x = -0.32; // a câmera vê a mesa de cima: a palma inclina um pouco para ela
+    this.add(h, V(0, 0.25, 0.25));
+    const light = { intensity: 0 };
+    await Promise.all([this.pop(h, 420), tween(D(420), (k) => { h.position.y = lerp(0.25, 0.5, k); light.intensity = 1.6 * k; }, ease.out)]);
+    await wait(D(260));
+    for (let i = 0; i < 2; i++) { // dedo para a esquerda e para a direita; a mão acompanha de leve
+      sfx('tsk'); setTimeout(() => sfx('tsk'), D(270));
+      await tween(D(540), (k) => { const a = Math.sin(k * Math.PI * 2); idx.rotation.z = 0.42 * a; h.rotation.z = -0.07 * a; h.position.y = 0.5 + Math.sin(k * Math.PI) * 0.02; }, ease.lin);
+    }
+    idx.rotation.z = 0; h.rotation.z = 0;
+    await wait(D(380));
+    this.d.bump(0.25); this.d.lampKick(0.8);
+    await Promise.all([this.vanish(h, 300), tween(D(300), (k) => { h.position.y = 0.5 + 0.3 * k; }, ease.in)]);
   }
 
-  /** 18 HORAS · Quando o relógio bate às seis: a luz fica de fim de tarde e o cartão de ponto leva o carimbo 18:00 */
-  async timecard() {
-    this.d.pulse('uTintWarm', 0.9, 1800);
-    const m = new THREE.MeshLambertMaterial({ map: this.tex('timecard', 256, 360, drawTimecard), flatShading: true });
-    const card = this.add(part(new THREE.BoxGeometry(0.26, 0.005, 0.36), m), V(0, 0.06, 0)); card.rotation.y = 0.12;
-    await this.pop(card, 260);
-    await this.stamp(V(0, 0.06, 0.05), 'SAÍDA', '18:00', { hold: 900 });
-    await this.vanish(card, 260);
-  }
+  /** 18 HORAS · a sala escurece (duel.update, enquanto a carta dura); o relógio dourado pousa na carta pelo tick */
+  async timecard() { this.d.pulse('uFlash', 0.25, 700, [0.25, 0.15, 0.05]); await wait(D(500)); }
+  /** o relógio de cabeceira chacoalha (cada turno, junto com o badalo) */
+  chime() { sfx('clockChime'); for (const c of this.clocks?.values() ?? []) c.ring = 1; }
 
   /** KIT KAT · a barra se parte sobre a pasta de CAIXA e solta farelos */
   async chocolate(side) {
@@ -412,7 +449,8 @@ export class CardFX {
     await tween(D(360), (k) => { g.scale.setScalar(K * Math.max(0.001, k)); g.position.y = p.y + lerp(0.9, 0.08, k); g.rotation.y = (1 - k) * 2; }, ease.in);
     sfx('place'); this.d.bump(0.08);
     await this.stamp(p.clone().add(V(0, 0.06, 0)), 'FÉRIAS', 'SAÍDA', { hold: 600 });
-    await tween(D(320), (k) => { g.position.y = p.y + 0.08 + 1.2 * k; g.position.x = p.x + 0.8 * k; g.rotation.z = -k; }, ease.in);
+    sfx('plane'); // decola: corre pela mesa e sobe como um avião
+    await tween(D(1300), (k) => { const run = Math.min(1, k / 0.35), up = Math.max(0, (k - 0.35) / 0.65); g.position.x = p.x + 0.5 * run + 2.2 * up; g.position.y = p.y + 0.08 + 1.6 * up * up; g.position.z = p.z - 0.8 * up; g.rotation.z = 0.35 * up; g.rotation.y = -0.4 * up; }, ease.in);
     this.kill(g);
   }
 
@@ -427,10 +465,10 @@ export class CardFX {
     const box = B(0.08, 0.06, 0.06, mat(0x8a6a3a), -0.06, 0.1, 0.02); g.add(box); // a marmita girando lá dentro
     g.rotation.y = side === 0 ? Math.PI : 0;
     this.add(g, at); await this.pop(g, 300, 1.8);
-    sfx('acBeep');
+    sfx('microStart');
     const t2 = this.tex('mwave2', 128, 56, drawMicroLCD, '2:00'), t1 = this.tex('mwave1', 128, 56, drawMicroLCD, '1:00'), t0 = this.tex('mwave0', 128, 56, drawMicroLCD, 'ESPERA');
     await tween(D(1500), (k) => { box.rotation.y = k * 9; plate.rotation.y = k * 9; inside.intensity = 1.5 + Math.sin(k * 40) * 0.3; lcd.material.map = k < 0.4 ? t2 : k < 0.8 ? t1 : t0; }, ease.lin);
-    sfx('acBeep'); await wait(D(140)); sfx('acBeep');
+    sfx('microDone'); await wait(1900);
     await this.vanish(g, 260);
   }
 
@@ -540,7 +578,7 @@ export class CardFX {
   async burp(p) {
     const m = new THREE.MeshBasicMaterial({ color: 0x4f7a16, transparent: true, depthWrite: false, toneMapped: false });
     const r = this.add(part(new THREE.TorusGeometry(0.25, 0.08, 4, 12), m), p.clone().add(V(0, 0.12, 0))); r.rotation.x = Math.PI / 2; r.castShadow = false;
-    sfx('chomp'); this.d.bump(0.45); this.d.lampKick(1.4); this.d.pulse('uAberr', 0.012, 700);
+    sfx('burp'); this.d.bump(0.45); this.d.lampKick(1.4); this.d.pulse('uAberr', 0.012, 700);
     tween(D(700), (k) => { r.scale.setScalar(0.3 + k * 6); m.opacity = 0.85 * (1 - k); }, ease.out).then(() => this.kill(r));
     const sm = smokeMat(0x5a8a1c, 0.7), clouds = [];
     for (const c of [LAYOUT.myCaixa, LAYOUT.oppCaixa]) for (let i = 0; i < 5; i++) {
@@ -558,7 +596,7 @@ export class CardFX {
 
   /** CARNIÇA (quando entra): um estouro de nuvens verdes sobre a carta */
   async cloudBurst(p) {
-    sfx('glitch');
+    sfx('fart');
     const sm = smokeMat(0x5a7a2a, 0.65), list = [];
     for (let i = 0; i < 6; i++) { const o = cloud(sm, 0.09 + Math.random() * 0.05, 5); const a = (i / 6) * Math.PI * 2; o.position.copy(p).add(V(0, 0.15, 0)); this.group.add(o); this.live.add(o); list.push({ o, dx: Math.cos(a) * 0.5, dz: Math.sin(a) * 0.35 }); }
     await tween(D(800), (k) => list.forEach(({ o, dx, dz }) => { o.position.set(p.x + dx * k, p.y + 0.15 + k * 0.2, p.z + dz * k); o.scale.setScalar(0.3 + k * 1.3); }), ease.out);
@@ -570,8 +608,25 @@ export class CardFX {
    * Efeitos que ficam na mesa enquanto a regra vale (chamado a cada quadro pelo duelo):
    * nuvem verde com moscas sobre a fileira de quem tem a Carniça, e o bolo do Happy Oro durante a paz.
    */
-  tick(dt, t, { fogSides, peace }) {
-    this.fogs ??= new Map();
+  tick(dt, t, { fogSides, peace, clocks = new Map() }) {
+    this.fogs ??= new Map(); this.clocks ??= new Map();
+    // 18 Horas: um relógio sobre cada carta na mesa; ao chegar gira os ponteiros até 18:00 e badala
+    for (const [uid, pos] of clocks) {
+      let c = this.clocks.get(uid);
+      if (!c) { const g = bedClock(this.tex('clockface', 256, 256, drawClockFace)); g.rotation.x = -0.5; this.group.add(g); this.live.add(g); c = { g, age: 0, ring: 0, chimed: false }; this.clocks.set(uid, c); }
+      c.age += dt; c.pos = pos;
+    }
+    for (const [uid, c] of this.clocks) {
+      const { g } = c, u = g.userData, here = clocks.has(uid);
+      if (!here) { c.out = (c.out ?? 0) + dt * 3; g.scale.setScalar(Math.max(0.001, CLOCK_S * (1 - c.out))); if (c.out >= 1) { this.kill(g); this.clocks.delete(uid); } continue; }
+      const drop = Math.min(1, c.age / 0.55), sp = Math.min(1, Math.max(0, (c.age - 0.4) / 1.4)), e = 1 - Math.pow(1 - sp, 3);
+      g.scale.setScalar(CLOCK_S * Math.max(0.001, Math.min(1, drop * 1.6)));
+      g.position.set(c.pos.x, c.pos.y + 0.02 + (1 - ease.out(drop)) * 0.9 + Math.abs(Math.sin(drop * Math.PI * 2)) * 0.06 * (1 - drop), c.pos.z + 0.14);
+      u.minute.rotation.z = -e * Math.PI * 6; u.hour.rotation.z = -lerp(2.09, Math.PI, e);
+      u.second.rotation.z = sp < 1 ? -e * Math.PI * 20 : -Math.floor(t) * (Math.PI / 30);
+      if (sp >= 1 && !c.chimed) { c.chimed = true; c.ring = 1; sfx('clockChime'); }
+      if (c.ring > 0) { c.ring = Math.max(0, c.ring - dt * 0.9); g.rotation.z = Math.sin(t * 38) * 0.07 * c.ring; u.hammer.rotation.z = Math.sin(t * 70) * 0.5 * c.ring; } else g.rotation.z = 0;
+    }
     for (const side of [0, 1]) {
       let f = this.fogs.get(side);
       if (fogSides.has(side) && !f) { f = this.makeFog(side); this.fogs.set(side, f); }
