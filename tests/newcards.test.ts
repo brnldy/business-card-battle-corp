@@ -323,3 +323,43 @@ test('IA joga partidas inteiras com todas as 40 cartas sem travar', async () => 
     assert.equal(end.phase, 'over', `semente ${seed}`);
   }
 });
+
+// ───────── Efeitos guardados virados para baixo (blefe, 15/12/2026) ─────────
+test('efeito virado: sai da mão, fica na mesa como uma armadilha e só pode ser usado do próximo turno em diante', () => {
+  let s = newGame();
+  const kk = hand(s, 0, KITKAT);
+  s.players[0].caixa = 5000;
+  assert.ok(legalActions(s).some((a) => a.type === 'setEffect' && a.uid === kk));
+  s = act(s, { type: 'setEffect', uid: kk });
+  assert.ok(!s.players[0].hand.some((c) => c.uid === kk), 'saiu da mão');
+  const set = s.players[0].effects.find((e) => e?.uid === kk);
+  assert.ok(set && set.faceDown, 'virado na mesa');
+  assert.ok(!legalActions(s).some((a) => a.type === 'playEffect' && a.uid === kk), 'no mesmo turno, não usa');
+  s = act(act(s, { type: 'endTurn' }), { type: 'endTurn' });
+  const use = legalActions(s).find((a) => a.type === 'playEffect' && a.uid === kk);
+  assert.ok(use, 'no turno seguinte pode usar');
+  const before = s.players[0].caixa;
+  s = act(s, use!);
+  assert.ok(s.players[0].caixa > before, 'o efeito funciona');
+  assert.ok(!s.players[0].effects.some((e) => e?.uid === kk), 'saiu da mesa');
+  assert.ok(inDead(s, 0, kk));
+});
+
+test('efeito virado: não dispara quando atacam (não é armadilha) e o Ar Condicionado guardado ocupa a mesma casa ao ser usado', () => {
+  let s = newGame({ turn: 3 });
+  const kk = hand(s, 1, KITKAT);
+  s.players[1].effects[0] = { uid: kk, cardId: KITKAT, owner: 1, faceDown: true, turnsLeft: null, setTurn: 1 };
+  s.players[1].hand = s.players[1].hand.filter((c) => c.uid !== kk);
+  const a = put(s, 0, NATH);
+  const r = attack(s, a, null);
+  assert.ok(!r.events.some((e) => e.type === 'trapTriggered'), 'efeito guardado não reage ao ataque');
+  assert.ok(r.state.players[1].effects.some((e) => e?.uid === kk), 'continua guardado');
+
+  s = newGame();
+  for (let i = 0; i < 5; i++) s.players[0].effects[i] = { uid: `x${i}`, cardId: i === 0 ? AR : PILHA, owner: 0, faceDown: true, turnsLeft: null, setTurn: 0 };
+  const use = legalActions(s).find((x) => x.type === 'playEffect' && x.uid === 'x0');
+  assert.ok(use, 'mesa de efeitos cheia: o Ar guardado ainda pode ser usado');
+  s = act(s, use!);
+  const ar = s.players[0].effects.find((e) => e?.uid === 'x0');
+  assert.ok(ar && !ar.faceDown && ar.turnsLeft !== null, 'virou para cima e começou a contar');
+});

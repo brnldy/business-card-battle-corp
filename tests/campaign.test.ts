@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAMPAIGN, newCampaign, tierOf, rivalPlan, advanceCampaign, fixCampaign, bossDeck } from '../src/meta/campaign.ts';
+import { CAMPAIGN, newCampaign, tierOf, rivalPlan, advanceCampaign, fixCampaign, bossDeck, poolCards } from '../src/meta/campaign.ts';
 import { newSave, applyMatch, migrate } from '../src/meta/meta.ts';
 import { validateDeck, TEST_DECK_RULES } from '../src/engine/setup.ts';
 
@@ -52,16 +52,20 @@ test('campanha: saves antigos ganham uma campanha do zero', () => {
   assert.equal(fixCampaign({ order: ['NADA'], stage: 99 }).stage, 30);
 });
 
-test('campanha: a 1ª faixa usa só cartas fracas, ganha as médias na 6ª batalha e erra cada vez menos', () => {
-  const weak = new Set(CAMPAIGN.weakPool), mid = new Set([...CAMPAIGN.weakPool, ...CAMPAIGN.weakExtra]);
-  for (let seed = 1; seed < 6; seed++) {
-    const early = rivalPlan({ ...newCampaign(1), stage: 0 }, ['BCB-022', 'BCB-040'], seed);
-    assert.ok(early.deck.every((id) => weak.has(id)), 'batalha 1: só weakPool (nem as cartas do jogador)');
-    const late = rivalPlan({ ...newCampaign(1), stage: 9 }, [], seed);
-    assert.ok(late.deck.every((id) => mid.has(id)), 'batalha 10: weakPool + weakExtra');
+test('campanha: cada faixa sorteia o deck só do seu grupo de cartas, e a rival erra cada vez menos na 1ª', () => {
+  const seen = new Set<string>();
+  for (const [k, ids] of Object.entries(CAMPAIGN.pools)) for (const id of ids) { assert.ok(!seen.has(id), `${id} está em dois grupos (${k})`); seen.add(id); }
+  for (const t of CAMPAIGN.tiers) {
+    if (t.deck !== 'pools') continue;
+    const allowed = new Set(poolCards(t));
+    for (let seed = 1; seed < 6; seed++) for (const stage of [t.from - 1, t.to - 1]) {
+      const plan = rivalPlan({ ...newCampaign(1), stage }, ['BCB-022', 'BCB-040'], seed);
+      assert.equal(plan.deck.length, 40);
+      assert.ok(plan.deck.every((id) => allowed.has(id)), `batalha ${stage + 1}: só ${t.pools}`);
+    }
   }
-  const m = [0, 4, 9].map((stage) => rivalPlan({ ...newCampaign(1), stage }, [], 7).ai.mistake);
+  const T1 = CAMPAIGN.tiers[0], m = [0, 4, 9].map((stage) => rivalPlan({ ...newCampaign(1), stage }, [], 7).ai.mistake);
+  assert.ok(T1.pools?.length === 1 && T1.pools[0] === 'weak', 'a 1ª faixa joga só com as fracas');
   assert.ok(m[0] > m[1] && m[1] > m[2], `erro cai: ${m}`);
-  assert.equal(rivalPlan({ ...newCampaign(1), stage: 12 }, [], 7).ai.mistake, 0, 'a 2ª faixa não erra de propósito');
 });
 

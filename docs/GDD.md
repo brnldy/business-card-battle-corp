@@ -45,7 +45,7 @@ Para cada jogador:
           CAIXA: $8.000
 ```
 - As duas mesas ficam frente a frente, com as fileiras de criaturas no meio.
-- **Tudo fica visível** (criaturas, modos, valores), com uma exceção: as **armadilhas** ficam **viradas para baixo** até dispararem. O oponente vê que existe uma armadilha, mas não qual.
+- **Tudo fica visível** (criaturas, modos, valores), com uma exceção: as **armadilhas** e os **efeitos guardados** ficam **viradas para baixo**. O oponente vê que existe uma carta virada, mas não se é armadilha ou efeito guardado, nem qual.
 
 ## 6. Preparação da partida
 1. Cada jogador embaralha o deck de **40 cartas** (máximo de **2 cópias** de cada carta).
@@ -58,6 +58,7 @@ Para cada jogador:
 2. **Preparação.** Em qualquer ordem e quantas vezes quiser, exceto onde houver limite:
    - Invocar **1 criatura** por turno (ver §8).
    - Usar efeitos instantâneos e armar armadilhas (sem limite, se houver casa livre).
+   - Guardar um efeito instantâneo virado para baixo (blefe) e usar um efeito guardado num turno anterior.
    - Trocar o modo de cada criatura (ATQ ↔ DEF), **1 vez por criatura por turno**, e não no turno em que ela entrou.
    - Ativar habilidades de criaturas que digam "ative".
 3. **Batalha.** Cada criatura sua em modo ATQ pode atacar **1 vez** (exceto habilidades como a da Nath).

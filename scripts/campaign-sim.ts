@@ -58,18 +58,18 @@ console.log('deck do chefe:', JSON.stringify(bossMap), 'força', pct(confirm), `
 
 // 2) chance de vitória do jogador em cada faixa, com o kit do novato e com um deck temático bom
 const rows: string[] = [];
-const [T1, T2, T3] = CAMPAIGN.tiers;
+// cada faixa medida na primeira e na última batalha (a rival erra menos conforme avança)
+const cols = CAMPAIGN.tiers.flatMap((t) => [t.from, t.to].map((n) => ({ t, n })));
 for (const [label, mine, pool] of [['kit do novato', () => starter, starterIds], ['deck temático (Criação em fúria)', () => expandDeck(CAMPAIGN.themeDecks[0].cards), allIds]] as const) {
-  const t1a = winRate(mine, (r) => tierDeck(T1, r, pool as string[]).deck, PLAYER, tierProfile(T1, T1.from - 1), G, 31);
-  const t1b = winRate(mine, (r) => tierDeck(T1, r, pool as string[], T1.to - 1).deck, PLAYER, tierProfile(T1, T1.to - 1), G, 35);
-  const t2 = winRate(mine, (r) => tierDeck(T2, r, pool as string[]).deck, PLAYER, tierProfile(T2, T2.from - 1), G, 32);
-  const t3 = winRate(mine, (r) => expandDeck(CAMPAIGN.themeDecks[Math.floor(((r.rng >>> 5) % CAMPAIGN.themeDecks.length))].cards), PLAYER, tierProfile(T3, T3.from - 1), G, 33);
+  const vals = cols.map(({ t, n }, i) => winRate(mine, (r) => tierDeck(t, r, pool as string[]).deck, PLAYER, tierProfile(t, n - 1), G, 31 + i));
   const tb = winRate(mine, () => best, PLAYER, sharp, G, 34);
-  rows.push(`| ${label} | ${pct(t1a)} | ${pct(t1b)} | ${pct(t2)} | ${pct(t3)} | ${pct(tb)} |`);
-  console.log(label, pct(t1a), pct(t1b), pct(t2), pct(t3), pct(tb));
+  rows.push(`| ${label} | ${vals.map(pct).join(' | ')} | ${pct(tb)} |`);
+  console.log(label, vals.map(pct).join(' '), pct(tb));
 }
-const aiText = (t: typeof T1) => t.mistake ? `padrão, erra ${Math.round(t.mistake[0] * 100)}% das jogadas na 1ª batalha e ${Math.round(t.mistake[1] * 100)}% na última` : t.ai === 'sloppy' ? `padrão, erra ${Math.round(CAMPAIGN.ai.sloppy.mistake * 100)}% das jogadas` : t.ai === 'sharp' ? 'afiada (pesos de SHARP_WEIGHTS)' : 'padrão';
-const deckText = (t: typeof T1) => t.deck === 'weak' ? `só cartas fracas (${CAMPAIGN.weakPool.length} de weakPool)${t.weakExtraFrom ? `; da batalha ${t.weakExtraFrom} em diante, mais ${CAMPAIGN.weakExtra.length} médias (weakExtra)` : ''}` : t.deck === 'pool' ? 'sorteado entre as cartas que você tem' : t.deck === 'market' ? 'sorteado entre todas as cartas' : 'um dos decks temáticos';
+const [T1] = CAMPAIGN.tiers;
+const aiText = (t: typeof T1) => { const base = t.ai === 'sharp' ? 'afiada' : 'padrão'; return t.mistake ? `${base}, erra ${Math.round(t.mistake[0] * 100)}% das jogadas na 1ª batalha e ${Math.round(t.mistake[1] * 100)}% na última` : base; };
+const POOL_NAMES: Record<string, string> = { weak: 'fracas', medium: 'médias', good: 'fortes' };
+const deckText = (t: typeof T1) => t.deck === 'pools' ? `sorteado entre as cartas ${(t.pools ?? []).map((k) => `${POOL_NAMES[k] ?? k} (${CAMPAIGN.pools[k]?.length ?? 0})`).join(' e ')}` : t.deck === 'pool' ? 'sorteado entre as cartas que você tem' : t.deck === 'market' ? 'sorteado entre todas as cartas' : 'um dos decks temáticos';
 writeFileSync('docs/CAMPAIGN.md', `# Campanha: calibragem
 
 > Gerado por \`node scripts/campaign-sim.ts ${STEPS} ${G}\` em ${new Date().toISOString().slice(0, 10)}. O "jogador" é a IA padrão sem erros.
@@ -81,9 +81,13 @@ ${CAMPAIGN.tiers.map((t) => `| ${t.from}–${t.to} | ${t.name} | ${aiText(t)} | 
 | 30 | ${CAMPAIGN.boss.name} (chefe) | afiada | o deck mais forte achado pela busca | ×${CAMPAIGN.boss.reward} |
 
 ## Chance de vitória do jogador (${G} partidas por célula)
-| Deck do jogador | batalha 1 | batalha 10 | 11–20 | 21–29 | Chefe |
-|---|---|---|---|---|---|
+| Deck do jogador | ${cols.map(({ n }) => `batalha ${n}`).join(' | ')} | Chefe |
+|---|${cols.map(() => '---|').join('')}---|
 ${rows.join('\n')}
+
+## Grupos de força das cartas
+Medidos com \`scripts/card-power.ts\`: deck aleatório com 3 cópias da carta contra decks aleatórios (IA padrão nos dois lados).
+${Object.entries(CAMPAIGN.pools).map(([k, ids]) => `- **${POOL_NAMES[k] ?? k}:** ${ids.map((id) => `${CARDS.find((c) => c.id === id)?.name ?? id}`).join(', ')}`).join('\n')}
 
 ## Deck do chefe
 ${STEPS ? `Busca de ${STEPS} passos a partir de "${themes[0].name}".` : 'Sem busca nesta rodada: o deck já gravado em data/campaign.json.'} Força contra o painel (decks temáticos + aleatórios, IA padrão): **${pct(confirm)}** (o melhor temático faz ${pct(confirmTheme)}).

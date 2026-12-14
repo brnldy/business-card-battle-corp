@@ -1,6 +1,6 @@
 {
   "version": "0.1",
-  "_nota": "Campanha de 30 batalhas (26/11/2026). As 29 empresas são sorteadas em ordem nova a cada Novo jogo; a 30ª é sempre o chefe. A dificuldade sobe de 10 em 10. Perder deixa o jogador na mesma batalha. Números calibrados por simulação em docs/CAMPAIGN.md.",
+  "_nota": "Campanha de 30 batalhas (26/11/2026). As 29 empresas são sorteadas em ordem nova a cada Novo jogo; a 30ª é sempre o chefe. A dificuldade sobe de 10 em 10 e, dentro de cada faixa, a rival erra menos a cada batalha. Perder deixa o jogador na mesma batalha. Números calibrados por simulação em docs/CAMPAIGN.md.",
   "length": 30,
   "companies": [
     "MOCA-COLA", "BORD", "MAÇÃ INC.", "GLOBE", "SAM&SUNG", "FLORP", "MIKE", "ABIDAS S.A.", "POLE STARTION", "MENTENDO", "BADFLIX",
@@ -8,9 +8,9 @@
     "ESCURO S.A.", "PETROBRASA", "AMBEBE", "KODARK", "ORÁCULO S.A.", "IKÉIA", "NESCAOS", "XOPII", "FACEBUG"
   ],
   "tiers": [
-    { "from": 1, "to": 10, "name": "Varejo de bairro", "ai": "sloppy", "deck": "weak", "weakExtraFrom": 6, "mistake": [0.5, 0.15], "reward": 1 },
-    { "from": 11, "to": 20, "name": "Multinacionais", "ai": "normal", "deck": "market", "reward": 1.5 },
-    { "from": 21, "to": 29, "name": "Conglomerados", "ai": "sharp", "deck": "theme", "reward": 2 }
+    { "from": 1, "to": 10, "name": "Varejo de bairro", "ai": "normal", "deck": "pools", "pools": ["weak"], "mistake": [0.55, 0.25], "reward": 1 },
+    { "from": 11, "to": 20, "name": "Multinacionais", "ai": "normal", "deck": "pools", "pools": ["weak", "medium"], "mistake": [0.3, 0], "reward": 1.5 },
+    { "from": 21, "to": 29, "name": "Conglomerados", "ai": "sharp", "deck": "pools", "pools": ["medium", "good"], "mistake": [0.15, 0], "reward": 2 }
   ],
   "boss": {
     "name": "O CONSELHO",
@@ -23,9 +23,12 @@
     "normal": { "mistake": 0, "weights": "default" },
     "sharp": { "mistake": 0, "weights": "sharp" }
   },
-  "_weakPool": "Primeira faixa (13/12/2026): a rival joga só com cartas comuns e fracas (weakPool); da 6ª batalha em diante entram também as médias (weakExtra). Ela erra metade das jogadas na 1ª batalha, caindo até 15% na 10ª.",
-  "weakPool": ["BCB-001", "BCB-002", "BCB-006", "BCB-008", "BCB-009", "BCB-010", "BCB-012", "BCB-013", "BCB-014", "BCB-024", "BCB-029", "BCB-033", "BCB-034", "BCB-037"],
-  "weakExtra": ["BCB-004", "BCB-007", "BCB-015", "BCB-016", "BCB-018", "BCB-026", "BCB-035"],
+  "_pools": "Cartas em grupos de força (15/12/2026), medidos por scripts/card-power.ts e ajustados pelo autor (Matte, Anderson, Tati, Chat GPT, Filipe, Dani, Jade e Gustavo são fortes). Fracas: comuns sem efeito forte. Médias: as boas que estão no kit. Fortes: as que ficam fora do kit. Faixa 1: só fracas. Faixa 2: fracas e médias. Faixa 3: médias e fortes. Chefe: o melhor deck achado pela busca.",
+  "pools": {
+    "weak": ["BCB-003", "BCB-008", "BCB-009", "BCB-012", "BCB-014", "BCB-015", "BCB-027", "BCB-028", "BCB-031", "BCB-032", "BCB-033", "BCB-034", "BCB-037", "BCB-038"],
+    "medium": ["BCB-001", "BCB-002", "BCB-004", "BCB-006", "BCB-007", "BCB-010", "BCB-011", "BCB-013", "BCB-016", "BCB-017", "BCB-018", "BCB-023", "BCB-024", "BCB-025", "BCB-026", "BCB-029", "BCB-030", "BCB-039"],
+    "good": ["BCB-005", "BCB-019", "BCB-020", "BCB-021", "BCB-022", "BCB-035", "BCB-036", "BCB-040"]
+  },
   "themeDecks": [
     { "name": "Criação em fúria", "cards": { "BCB-004": 3, "BCB-001": 3, "BCB-019": 3, "BCB-007": 3, "BCB-002": 3, "BCB-016": 3, "BCB-017": 3, "BCB-018": 3, "BCB-010": 3, "BCB-012": 3, "BCB-008": 3, "BCB-015": 3, "BCB-006": 2, "BCB-011": 2 } },
     { "name": "Frente fria", "cards": { "BCB-002": 3, "BCB-003": 3, "BCB-013": 3, "BCB-011": 3, "BCB-018": 3, "BCB-019": 3, "BCB-004": 3, "BCB-007": 3, "BCB-015": 3, "BCB-010": 3, "BCB-006": 3, "BCB-001": 3, "BCB-016": 2, "BCB-005": 2 } },

@@ -4,7 +4,8 @@
 
 ## Deck inicial (kit do novato)
 - O kit passa a ser a coleção completa, 1 cópia de cada, completando 40 com segundas cópias de cartas comuns.
-- **Ficam fora** porque são fortes demais: Matte (BCB-022), Anderson (BCB-040), Tati (BCB-021), Chat GPT (BCB-005) e Filipe (BCB-019). Elas saem nos pacotes e na loja.
+- **Ficam fora** porque são fortes demais: Matte (BCB-022), Anderson (BCB-040), Tati (BCB-021), Chat GPT (BCB-005), Filipe (BCB-019) e, desde 15/12/2026, Dani (BCB-036), Jade (BCB-035) e Gustavo (BCB-020). Elas saem nos pacotes e na loja.
+- No lugar dessas três entraram segundas cópias de Bruno, Thays e Gri. Quem já jogava com o kit sem mexer recebe o kit novo; quem montou o próprio deck fica com ele.
 - As armadilhas entram todas.
 
 ## As 21 cartas
@@ -67,7 +68,15 @@
 - **Sons novos, todos sintetizados no jogo** (`remake/src/audio.js`): arroto (Bolsonaro), peido curto e moscas contínuas (Carniça), avião decolando (Férias), apito triplo do micro-ondas (Fila), badalo do relógio (18 Horas) e o "tsc" da mão do Matte.
 - **Matte:** saiu o dedo de luz; entrou a mão que diz "não" com o indicador.
 - **18 Horas:** saiu o carimbo; entrou o relógio dourado sobre a carta, a sala escura e o badalo por turno.
-- **Carta grande:** clique com o botão do scroll, ou Shift + clique, numa carta (mesa, mão, coleção). A imagem original aparece no centro sobre um fundo escurecido; nada atrás responde até fechar no X. Cartas viradas do rival não abrem.
+- **Carta grande:** clique com o botão do scroll, ou Shift + clique, numa carta (mesa, mão, coleção). A imagem original aparece no centro sobre um fundo escurecido; nada atrás responde até fechar no X ou com o botão direito em qualquer lugar. Cartas viradas do rival não abrem.
 
 ## Na fila
 - Efeitos virados para baixo, como blefe de armadilha (ver `docs/PENDENCIAS.md`, item L1).
+
+## Terceira rodada de ajustes (15/12/2026)
+- **Carta grande do efeito:** ao usar um efeito, a carta aparece por cerca de metade do tempo de antes e sai da frente; só então a animação do efeito toca, sem nada tampando. Vale para você e para o rival.
+- **Efeitos guardados virados para baixo (blefe):** um efeito instantâneo pode ser **guardado virado para baixo** na fileira de efeitos (menu "Guardar virado para baixo", tecla G). Ele sai da mão, não faz nada enquanto está virado e pode ser usado a partir do seu próximo turno, antes da batalha (clique na carta na mesa). Não dispara quando atacam. O rival só vê "virada": não sabe se é armadilha ou efeito. A IA do rival também guarda efeitos que não servem na hora, como blefe.
+- **Bolsonaro Jimin:** na sua mão, os pontos atuais aparecem em cima da carta (com ▲ quando cresceu).
+- **Filipe, The Bear:** arte nova; a fake news só funciona 1 vez por partida.
+- **Kit do novato:** saíram Dani, Jade e Gustavo.
+

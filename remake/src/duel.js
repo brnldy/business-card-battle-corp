@@ -22,7 +22,7 @@ import { zoomCard, isZoomClick } from './zoom.js';
 
 const ME = 0, OP = 1;
 const C_money = (n) => `$ ${Math.round(n).toLocaleString('pt-BR')}`;
-const PLAY_TYPES = new Set(['summon', 'playEffect', 'setTrap', 'discard']);
+const PLAY_TYPES = new Set(['summon', 'playEffect', 'setTrap', 'setEffect', 'discard']);
 const COL = { play: TH.glow.play, pick: TH.glow.pick, picked: 0xff5a3c, foe: 0xff4a34, soft: 0x9fe8d2 };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const qEuler = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
@@ -415,29 +415,31 @@ export class Duel {
         case 'effectPlayed': {
           const c = this.ensureCard(e.uid, e.player), pl = next.get(e.uid), stays = pl?.kind === 'fx';
           const detail = () => this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} usou este efeito.`] });
-          // o rival mostra o efeito na mão; se ele fica na mesa, pousa na casa; se não, a carta se desfaz na mão dele
-          const act = e.player === OP ? this.oppPlay(c, stays ? pl : null, { faceUp: true, show: 0.55 }) : null;
+          // A carta aparece por pouco tempo (metade do que era) e sai da frente; só então a animação do efeito toca, sem nada tampando.
+          // O rival mostra o efeito na mão; se ele fica na mesa, pousa na casa; se não, a carta se desfaz na mão dele.
+          const fxAfter = async () => {
+            if (e.cardId === 'BCB-003') await this.frost.set(this.frostLevel());           // ar no 16: a tela congela e trinca
+            if (e.cardId === 'BCB-025') freela = true;
+            await this.effectFx(e, posOf);
+          };
+          const act = e.player === OP ? this.oppPlay(c, stays ? pl : null, { faceUp: true, show: 0.3 }) : null;
           if (act) {
             await until(act.taken, D(3000)); sfx('card'); detail();
             await until(act.showing, D(3000));
             sfx('effect'); this.sparkle(c.group.position, [0.6, 1, 0.85], 34); this.pulse('uAberr', 0.006, 500);
-            if (e.cardId === 'BCB-003') await this.frost.set(this.frostLevel());           // ar no 16: a tela congela e trinca
-            if (e.cardId === 'BCB-025') freela = true;
-            await this.effectFx(e, posOf);
             if (stays) { await until(act.landed, D(6000)); act.letGo(); rel(e.uid, { noHop: true }); sfx('place'); }
-            else { await until(act.shown, D(3000)); await this.dissolve(c, 0, 1, D(380)); act.letGo(); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
+            else { await until(act.shown, D(3000)); await this.dissolve(c, 0, 1, D(300)); act.letGo(); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
+            await fxAfter();
             break;
           }
           if (e.player === OP) detail();
           c.place = { kind: 'show', x: 0 }; c.hop = 1; c.hopH = 0.3;
           sfx('effect'); await wait(D(360));
           this.sparkle(c.group.position, [0.6, 1, 0.85], 34); this.pulse('uAberr', 0.006, 500);
-          if (e.cardId === 'BCB-003') await this.frost.set(this.frostLevel());           // ar no 16: a tela congela e trinca
-          if (e.cardId === 'BCB-025') freela = true;
-          await this.effectFx(e, posOf);
-          await wait(D(700));
-          if (next.get(e.uid)?.kind === 'dead') { await this.dissolve(c, 0, 1, D(380)); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
+          await wait(D(380));
+          if (next.get(e.uid)?.kind === 'dead') { await this.dissolve(c, 0, 1, D(300)); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
           else { rel(e.uid, { hop: 0.6 }); await wait(D(380)); sfx('place'); }
+          await fxAfter();
           break;
         }
         case 'trapTriggered': {
@@ -707,7 +709,7 @@ export class Duel {
       else if (e.key === ' ' || e.key === 'e' || e.key === 'E') { e.preventDefault(); this.pressEnd(); }
       else if (e.key === 'b' || e.key === 'B') this.pressBattle();
       else if (e.key === 'l' || e.key === 'L') this.ui.toggleLog();
-      else if (this.sel?.stage === 'menu') { const k = e.key.toLowerCase(), ks = this.sel.kinds; const hit = k === 'a' ? ks.find((x) => x === 'summon:ATK' || x === 'attack' || x === 'goAttack') : k === 'd' ? ks.find((x) => x === 'summon:DEF' || x === 'changeMode') : k === 'enter' ? ks[0] : null; if (hit) this.pickMenu(hit); }
+      else if (this.sel?.stage === 'menu') { const k = e.key.toLowerCase(), ks = this.sel.kinds; const hit = k === 'a' ? ks.find((x) => x === 'summon:ATK' || x === 'attack' || x === 'goAttack') : k === 'd' ? ks.find((x) => x === 'summon:DEF' || x === 'changeMode') : k === 'g' ? ks.find((x) => x === 'setEffect') : k === 'enter' ? ks[0] : null; if (hit) this.pickMenu(hit); }
     });
     this.ui.on({
       battle: () => this.pressBattle(), end: () => this.pressEnd(), menuPick: (k) => this.pickMenu(k), cancel: () => this.cancel(),
@@ -772,6 +774,7 @@ export class Duel {
       if (!p) return;
       if (p.kind === 'hand' && p.side === ME) return this.clickHand(h.uid);
       if (p.kind === 'cr') return this.clickCreature(h.uid);
+      if (p.kind === 'fx' && p.side === ME) return this.clickEffect(h.uid);
       if (this.sel) this.cancel();
       return;
     }
@@ -793,7 +796,21 @@ export class Duel {
     if (!this.legal.some((a) => a.type === 'enterBattle')) { if (this.state.phase === 'main') { this.ui.toast(this.state.turn === 1 ? 'No 1º turno ninguém ataca.' : 'Mão cheia: jogue ou descarte uma carta antes da batalha.'); sfx('deny'); } return; }
     this.apply({ type: 'enterBattle' });
   }
-  handCands(c) { return this.legal.filter((a) => PLAY_TYPES.has(a.type) && this.cardIndex.get(a.uid) === c.cardId).map((a) => ({ ...a, uid: c.uid })); }
+  /** Jogadas da mão para uma carta (as cópias iguais são equivalentes); um efeito guardado virado na mesa não conta. */
+  handPlays(cardId) { const hand = this.state.players[ME].hand; return this.legal.filter((a) => PLAY_TYPES.has(a.type) && this.cardIndex.get(a.uid) === cardId && hand.some((h) => h.uid === a.uid)); }
+  handCands(c) { return this.handPlays(c.cardId).map((a) => ({ ...a, uid: c.uid })); }
+  /** Efeito guardado virado para baixo na mesa: clicar oferece usar (do turno seguinte ao que foi guardado). */
+  clickEffect(uid) {
+    if (!this.myTurn()) { this.ui.toast('Espere a sua vez.'); sfx('deny'); return; }
+    if (this.busy) return;
+    const e = this.state.players[ME].effects.find((x) => x?.uid === uid);
+    if (!e?.faceDown || cardDef(e.cardId).kind !== 'effect_instant') { if (this.sel) this.cancel(); return; }
+    if (this.sel?.uid === uid && this.sel.stage === 'menu') return this.cancel();
+    const cands = this.legal.filter((a) => a.type === 'playEffect' && a.uid === uid);
+    if (!cands.length) { this.ui.toast(this.state.phase === 'battle' ? 'Batalha em curso: use no próximo turno.' : e.setTurn >= this.state.turn ? 'Guardado agora: dá para usar a partir do seu próximo turno.' : this.whyNot(e.cardId)); sfx('deny'); return; }
+    sfx('select');
+    this.resolve(cands, { menu: true, uid });
+  }
   clickHand(uid) {
     const c = this.cards.get(uid);
     if (!this.myTurn()) { this.ui.toast('Espere a sua vez.'); sfx('deny'); return; }
@@ -916,6 +933,7 @@ export class Duel {
         if (k === 'summon:DEF') return { icon: 'def', tone: 'def', label: 'Invocar em defesa', keycap: 'D', sub: 'Não ataca. Se for destruída, o seu CAIXA não sofre.' };
         if (k === 'playEffect') return { icon: 'fx', label: 'Usar efeito', keycap: 'Enter', sub: def.durationTurns ? `Fica na mesa por ${def.durationTurns} turnos seus.` : 'Vale agora. Depois a carta vai para o Morto.' };
         if (k === 'setTrap') return { icon: 'trap', label: 'Armar armadilha', keycap: 'Enter', sub: 'Fica virada para baixo e dispara quando o rival atacar.' };
+        if (k === 'setEffect') return { icon: 'trap', label: 'Guardar virado para baixo', keycap: 'G', sub: 'Sai da mão e fica na mesa. Use a partir do próximo turno. O rival não sabe se é armadilha.' };
         if (k === 'fx:on') { const ab = def.abilities.find((x) => x.trigger === 'on_summon' && x.optional); return { icon: 'fx', tone: 'atk', label: 'Usar o efeito', keycap: 'Enter', sub: ab ? `${ab.name}` : 'Vale agora.' }; }
         if (k === 'fx:off') return { icon: 'summon', label: 'Invocar sem o efeito', sub: 'A carta entra e nada mais acontece.' };
         if (k === 'discard') return { icon: 'bin', tone: 'stop', label: 'Descartar', sub: 'Manda a carta para o Morto.' };
@@ -929,7 +947,7 @@ export class Duel {
       this.ui.prompt(null);
       if (s.kinds.some((k) => k.startsWith('summon'))) this.ui.tutor('modes', { title: 'Ataque ou defesa', anchor: 'menu', html: '<b>Em pé</b>: ataca, mas se perder você paga a diferença. <b>Deitada</b>: só protege, seu CAIXA fica a salvo.' });
       if (a.type === 'summon') { const z = this.state.players[ME].creatures.indexOf(null); if (z >= 0 && !def.cost) this.showSlot('cr', z); }
-      if (a.type === 'setTrap' || (a.type === 'playEffect' && def.durationTurns)) { const z = this.state.players[ME].effects.indexOf(null); if (z >= 0) this.showSlot('fx', z); }
+      if (s.kinds.includes('setEffect') || a.type === 'setTrap' || (a.type === 'playEffect' && def.durationTurns && this.cards.get(s.uid)?.place?.kind === 'hand')) { const z = this.state.players[ME].effects.indexOf(null); if (z >= 0) this.showSlot('fx', z); }
     } else {
       this.ui.menu(null);
       this.ui.prompt({
@@ -951,7 +969,8 @@ export class Duel {
       else if (s && s.stage === 'target') col = s.selectable.has(c.uid) ? COL.foe : c.uid === s.attacker ? COL.pick : null;
       else if (s && s.stage === 'menu') col = c.uid === s.uid ? COL.pick : null;
       else if (can && p.side === ME) {
-        if (p.kind === 'hand' && this.legal.some((a) => PLAY_TYPES.has(a.type) && this.cardIndex.get(a.uid) === c.cardId)) col = COL.play;
+        if (p.kind === 'hand' && this.handPlays(c.cardId).length) col = COL.play;
+        else if (p.kind === 'fx' && this.legal.some((a) => a.type === 'playEffect' && a.uid === c.uid)) col = COL.play;
         else if (p.kind === 'cr' && this.state.phase === 'battle' && this.legal.some((a) => a.type === 'attack' && a.uid === c.uid)) col = COL.play;
       }
       if (this.atkCtx?.c === c) continue;
@@ -1022,9 +1041,16 @@ export class Duel {
       });
       p.effects.forEach((e) => {
         if (!e || this.cards.get(e.uid)?.place?.kind !== 'fx') return;
-        if (e.faceDown) out.push({ id: e.uid, uid: e.uid, chip: { kind: 'trap', mine: side === ME } });
+        if (e.faceDown) out.push({ id: e.uid, uid: e.uid, chip: { kind: 'trap', mine: side === ME, kept: side === ME && cardDef(e.cardId).kind === 'effect_instant' } });
         else if (e.turnsLeft !== null) out.push({ id: e.uid, uid: e.uid, chip: { kind: 'duration', turns: e.turnsLeft } });
       });
+      // Bolsonaro Jimin ("Maldito") cresce até na mão: mostra os pontos atuais em cima da carta para o jogador decidir se vale invocar
+      if (side === ME) for (const c of p.hand) {
+        const grow = cardDef(c.cardId).abilities?.find((a) => a.growsOnOwnerDamage)?.growsOnOwnerDamage;
+        if (!grow || this.cards.get(c.uid)?.place?.kind !== 'hand') continue;
+        const d = cardDef(c.cardId), n = p.maldito?.[c.uid] ?? 0, atk = (d.atk ?? 0) + grow.atk * n, def = (d.def ?? 0) + grow.def * n;
+        out.push({ id: c.uid, uid: c.uid, above: true, chip: { kind: 'creature', atk, def, mode: null, atkTone: n ? 'up' : null, defTone: n ? 'up' : null } });
+      }
       const dk = side === ME ? LAYOUT.myDeck : LAYOUT.oppDeck, dd = side === ME ? LAYOUT.myDead : LAYOUT.oppDead, off = -CARD.h * 0.5 - 0.3;
       out.push({ id: `deck${side}`, pos: V(dk.x, 0.05 + this.deckShown[side] * 0.006, dk.z + off), chip: { kind: 'pile', icon: 'deck', label: 'deck', n: this.deckShown[side] } });
       if (p.dead.length) out.push({ id: `dead${side}`, pos: V(dd.x, 0.05, dd.z + off), chip: { kind: 'pile', icon: 'dead', label: 'morto', n: p.dead.length } });
@@ -1039,20 +1065,20 @@ export class Duel {
       ui.tutor('hand', { ctx: 'me', title: 'Sua mão', anchor: 'hand', html: '<b>Contorno verde</b> = pode jogar. Clique ou arraste para a mesa.' });
       ui.tutor('turn', { ctx: 'me', title: 'Próximo passo', anchor: 'turn', html: 'O botão grande é o <b>próximo passo</b>. Pulsando: nada mais a fazer.' });
       if (s.phase === 'main' && this.attacksLeft()) ui.tutor('battle', { ctx: 'me', title: 'Atacar', anchor: 'turn', html: 'Clique numa criatura e escolha <b>Atacar</b>. O resultado aparece antes de confirmar. Jogue suas cartas antes da batalha.' });
-      if (s.players[OP].effects.some((e) => e?.faceDown)) ui.tutor('trap', { ctx: 'me', title: 'Armadilha', anchor: 'top', html: 'Carta do rival <b>virada</b> = armadilha. Pode anular seu ataque.' });
+      if (s.players[OP].effects.some((e) => e?.faceDown)) ui.tutor('trap', { ctx: 'me', title: 'Armadilha', anchor: 'top', html: 'Carta do rival <b>virada</b> = armadilha ou efeito guardado. A armadilha pode anular seu ataque.' });
     } else ui.tutor('foe', { ctx: 'foe', title: 'Vez do rival', anchor: 'top', html: 'A jogada dele aparece à esquerda. Tudo fica no <b>Relatório</b>.' });
   }
   detailFor(uid) {
     const c = this.cards.get(uid), p = c?.place; if (!p) return null;
     const s = this.state;
     if (p.kind === 'hand' && p.side === OP) return { faceDown: true, notes: [`Mão de ${this.names[OP]}: ${p.n} carta${p.n > 1 ? 's' : ''}.`] };
-    if (p.kind === 'fx' && p.faceDown && p.side === OP) return { faceDown: true, notes: ['Armadilha do rival: dispara no seu ataque.'] };
+    if (p.kind === 'fx' && p.faceDown && p.side === OP) return { faceDown: true, notes: ['Carta virada do rival: pode ser uma armadilha (dispara no seu ataque) ou um efeito guardado.'] };
     if (p.kind === 'cr' && p.faceDown && p.side === OP) return { faceDown: true, notes: ['A fumaça da Carniça esconde esta carta. O ataque cai numa carta sorteada.'] };
     if (p.kind === 'cover') return { cardId: 'BCB-027', where: 'table', owner: p.side === ME ? 'me' : 'opp', notes: ['O Mendigo cobre esta carta até as duas saírem da mesa.'] };
     if (p.kind === 'held') return p.faceUp ? { cardId: c.cardId, where: 'show', owner: 'opp', notes: [`Na mão de ${this.names[OP]}.`] } : { faceDown: true, notes: [`${this.names[OP]} está baixando uma carta virada.`] };
     const owner = p.side === ME ? 'me' : 'opp';
     if (p.kind === 'hand') {
-      const playable = this.legal.some((a) => PLAY_TYPES.has(a.type) && this.cardIndex.get(a.uid) === c.cardId);
+      const playable = this.handPlays(c.cardId).length > 0;
       return { cardId: c.cardId, where: 'hand', owner, status: !this.myTurn() ? { tone: 'info', text: 'Jogue na sua vez.' } : playable ? { tone: 'go', text: 'Clique ou arraste.' } : { tone: 'stop', text: this.whyNot(c.cardId) } };
     }
     if (p.kind === 'cr') {
@@ -1071,6 +1097,8 @@ export class Duel {
     }
     if (p.kind === 'fx') {
       const e = s.players[p.side].effects[p.idx];
+      const kept = p.faceDown && cardDef(c.cardId).kind === 'effect_instant', canUse = kept && this.legal.some((a) => a.type === 'playEffect' && a.uid === uid);
+      if (kept) return { cardId: c.cardId, where: 'table', owner, notes: ['Efeito guardado: o rival não sabe se é armadilha.'], status: canUse ? { tone: 'go', text: 'Clique para usar.' } : { tone: 'info', text: e && e.setTurn >= s.turn ? 'Use a partir do seu próximo turno.' : 'Use na sua vez, antes da batalha.' } };
       return { cardId: c.cardId, where: 'table', owner, notes: [p.faceDown ? 'Sua armadilha: o rival não vê.' : e?.turnsLeft != null ? `Na mesa por mais ${e.turnsLeft} turno${e.turnsLeft > 1 ? 's' : ''} do dono.` : 'Efeito na mesa.'] };
     }
     if (p.kind === 'dead') {
@@ -1138,7 +1166,7 @@ export class Duel {
     // HUD projetado
     if (this.active) {
       if (this.chipsDirty) { this.chipList = this.buildChips(); this.chipsDirty = false; }
-      const list = (this.chipList ?? []).map((ch) => { const c = ch.pos ? null : this.cards.get(ch.uid); if (!ch.pos && !c) return null; const s = this.project(ch.pos ?? c.group.position.clone().add(V(0, 0.02, CARD.h * 0.5 + 0.02))); return { ...ch, x: s.x, y: s.y + 2 }; }).filter(Boolean);
+      const list = (this.chipList ?? []).map((ch) => { const c = ch.pos ? null : this.cards.get(ch.uid); if (!ch.pos && !c) return null; const s = this.project(ch.pos ?? (ch.above ? c.group.position.clone().add(V(0, CARD.h * 0.5 * c.scale, 0)) : c.group.position.clone().add(V(0, 0.02, CARD.h * 0.5 + 0.02)))); return { ...ch, x: s.x, y: ch.above ? s.y - 44 * this.ui.scale : s.y + 2 }; }).filter(Boolean);
       this.ui.chips(list);
       if (this.sel?.stage === 'menu') { const c = this.cards.get(this.sel.uid); if (c) { const s = this.project(c.group.position.clone().add(V(0, c.place.kind === 'hand' ? CARD.h * 0.5 * c.scale : 0.5, 0))); this.ui.menuPos(s.x, s.y); } }
       this.ui.previewPos(this.mouse.x * this.gfx.w, this.mouse.y * this.gfx.h);

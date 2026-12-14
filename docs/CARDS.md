@@ -117,7 +117,7 @@ Criatura / Energia · Dept. Atendimento · Custo 0 · ATQ $1.850 · DEF $2.000
 ### BCB-019 · FILIPE, THE BEAR
 Criatura / Energia · Dept. Criação · Custo 0 · ATQ $1.850 · DEF $2.000 · *nova em 23/11*
 - **Gente, eu vi isso num insta…** Quando o Filipe é atacado, ele conta uma fake news e o ataque **volta contra outra criatura de quem atacou**. O alvo é escolhido automaticamente: o que mais prejudica o atacante (mais CAIXA perdido e mais cartas destruídas; é o que o dono do Filipe escolheria). O combate segue as regras normais, então quem atacou perde CAIXA e cartas para si mesmo.
-  - Só funciona **2 vezes na partida inteira** (por cópia do Filipe, mesmo se ele sair e voltar).
+  - Só funciona **1 vez na partida inteira** (por cópia do Filipe, mesmo se ele sair e voltar): na segunda já descobriram que era mentira. Era 2 vezes até 15/12/2026, quando o autor achou a carta forte demais.
   - Se quem atacou não tiver outra criatura na mesa, o ataque segue contra o Filipe normalmente (e não gasta um uso).
   - A prévia de combate avisa: "Fake news! O ataque será desviado".
 - **Louro José (contínua).** Com NATH, A REDATORA na **mesma mesa** (do mesmo lado), **os dois** ganham **+$100 ATQ e DEF**.

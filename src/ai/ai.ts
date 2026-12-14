@@ -4,7 +4,7 @@
 // Limitação conhecida: ao simular uma jogada com moeda (Bruno), a cópia usa o mesmo gerador aleatório,
 // então a IA "enxerga" o resultado da moeda. Isso será corrigido quando houver níveis de dificuldade.
 import { applyAction, legalActions } from '../engine/engine.ts';
-import { creaturesOf, other, stats } from '../engine/stats.ts';
+import { cardDef, creaturesOf, other, stats } from '../engine/stats.ts';
 import type { Action, GameState, PlayerId } from '../engine/types.ts';
 
 export interface AIWeights {
@@ -50,6 +50,9 @@ export function chooseWithProfile(s: GameState, p: AIProfile, rnd: () => number 
   return chooseAction(s, p.weights);
 }
 
+/** Quanto um efeito guardado virado vale a mais que na mão. */
+const BLUFF = 60;
+
 function sideValue(s: GameState, side: PlayerId, w: AIWeights): number {
   const p = s.players[side];
   let v = p.caixa;
@@ -69,7 +72,8 @@ function sideValue(s: GameState, side: PlayerId, w: AIWeights): number {
   if (mine.length === 0) v -= w.threat * enemyAtk.reduce((a, b) => a + b, 0);
 
   v += w.handCard * p.hand.length;
-  v += w.trap * p.effects.filter((e) => e?.faceDown).length;
+  // Armadilha armada vale `trap`; efeito guardado virado para baixo vale um pouco mais que na mão (o blefe: o rival não sabe o que é).
+  for (const e of p.effects) if (e?.faceDown) v += cardDef(e.cardId).kind === 'effect_trap' ? w.trap : w.handCard + BLUFF;
   v -= w.frioCounter * Object.values(p.frio).reduce((a, b) => a + b, 0);
   return v;
 }

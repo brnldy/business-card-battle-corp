@@ -20,6 +20,7 @@ export function zoomCard(cardId) {
   el.innerHTML = `<figure class="cz__card"><img src="${asset(def.art)}" alt="${def.name.replace(/"/g, '&quot;')}" draggable="false"><button class="cz__x" type="button" aria-label="Fechar" title="Fechar">✕</button></figure>`;
   for (const t of ['pointerdown', 'pointerup', 'click', 'auxclick', 'dblclick', 'wheel', 'contextmenu', 'pointermove']) el.addEventListener(t, stop);
   el.querySelector('.cz__x').addEventListener('click', () => closeZoom());
+  el.addEventListener('contextmenu', () => closeZoom()); // botão direito em qualquer lugar também fecha
   window.addEventListener('keydown', keys, true);
   document.body.appendChild(el);
   el.querySelector('.cz__x').focus({ preventScroll: true });

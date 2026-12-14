@@ -324,7 +324,7 @@ test('Filipe: sem outra criatura do atacante, o ataque segue contra ele normalme
   assert.ok(!onField(state, filipe));
 });
 
-test('Filipe: só desvia 2 vezes na partida inteira', () => {
+test('Filipe: só desvia 1 vez na partida inteira', () => {
   let s = newGame();
   const filipe = put(s, 1, FILIPE, 'DEF');
   const a = put(s, 0, FILLER);
@@ -339,7 +339,7 @@ test('Filipe: só desvia 2 vezes na partida inteira', () => {
     s = act(act(r.state, { type: 'endTurn' }), { type: 'endTurn' });
     if (!onField(s, filipe)) break;
   }
-  assert.equal(redirects, 2);
+  assert.equal(redirects, 1);
 });
 
 test('Filipe + Nath (Louro José): juntos na mesma mesa, os dois ganham +$100 de ATQ e DEF', () => {

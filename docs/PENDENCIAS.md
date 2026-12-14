@@ -114,4 +114,4 @@ Câmera **fixa**, como no Buckshot Roulette: a mesa é uma imagem renderizada (o
 - [ ] **H1.** Deixar mais fortes as cartas de custo 1–2 (Duda, Ralph, Chat GPT) e o Pão com Requeijão, ou enfraquecer Thays e Bruno. Melhor decidir depois que chegarem as cartas novas. Ver `docs/BALANCE.md`.
 
 ## L. Na fila (pedido em 13/12/2026, depois das cartas novas e das animações delas)
-- [ ] **L1. Efeitos virados para baixo.** As cartas de efeito (mágicas) também poderão ser colocadas viradas para baixo na mesa para usar depois. A ideia é o rival ficar na dúvida se a carta é armadilha ou efeito guardado, como estratégia de blefe. A IA do rival também deve aprender a blefar assim.
+- [x] **L1. Efeitos virados para baixo.** (feito em 15/12/2026: ação `setEffect`, uso a partir do turno seguinte, IA blefa; ver `docs/CARTAS_NOVAS.md`) As cartas de efeito (mágicas) também poderão ser colocadas viradas para baixo na mesa para usar depois. A ideia é o rival ficar na dúvida se a carta é armadilha ou efeito guardado, como estratégia de blefe. A IA do rival também deve aprender a blefar assim.

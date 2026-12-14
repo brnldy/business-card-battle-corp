@@ -21,7 +21,7 @@ export const RULES_TEXT = {
   'BCB-016': [['Gosto de cigarro', 'Escolha qualquer criatura da mesa: ela ganha +$600 de ATQ e perde $1.000 de DEF enquanto ficar na mesa. (NATH e GUSTAVO não sofrem a perda de DEF.)']],
   'BCB-017': [['Faltou um TCHAN!', 'Ao entrar, você pode devolver uma criatura do rival para a mão dele.']],
   'BCB-018': [['Quem olhar vai ter que fazer!', 'Ao entrar, escolha uma criatura do rival: ela não ataca pelos próximos 2 turnos dele.'], ['Por que a criação me odeia?', 'Criaturas do depto. Criação que a atacam têm −$250 de ATQ nesse combate.']],
-  'BCB-019': [['Gente, eu vi isso num insta...', 'Quando é atacado, o ataque volta contra outra criatura de quem atacou (a que mais prejudica o atacante). Só funciona 2 vezes na partida. Se o atacante não tiver outra criatura, o ataque segue normalmente.'], ['Louro José', 'Com NATH, A REDATORA na sua mesa, os dois ganham +$100 de ATQ e DEF.']],
+  'BCB-019': [['Gente, eu vi isso num insta...', 'Quando é atacado, o ataque volta contra outra criatura de quem atacou (a que mais prejudica o atacante). Só funciona 1 vez na partida: na segunda já descobriram que era mentira. Se o atacante não tiver outra criatura, o ataque segue normalmente.'], ['Louro José', 'Com NATH, A REDATORA na sua mesa, os dois ganham +$100 de ATQ e DEF.']],
   'BCB-020': [['Já liberei.', '+$250 de ATQ e DEF quando luta contra uma carta do depto. Atendimento.'], ['Chega, Bruno!', 'Enquanto Gustavo estiver na mesa, a Palma Oca do BRUNO não funciona.'], ['Férias de novo?', 'Se for destruído num ataque, o dono compra 2 cartas.']],
   'BCB-021': [['The Wrathful Marshal of the Printbound Realm', 'Imune a qualquer carta de efeito e de armadilha.']],
   'BCB-022': [['Tá feio isso aí, faz de novo.', 'Ao entrar, você pode mandar toda a mesa e a mão do rival para o Morto. Se usar, o seu turno acaba e o rival compra 5 cartas.']],
@@ -40,7 +40,7 @@ export const RULES_TEXT = {
   'BCB-035': [['Já tava na sua pauta', 'Ao entrar, tira metade do ATQ dela do CAIXA do rival. Não funciona com GUSTAVO na mesa.']],
   'BCB-036': [['Rindo de nervoso', 'Se ela estiver na sua mesa quando você vencer, o seu CAIXA final ganha mais 75%.']],
   'BCB-037': [['E aí, pessoal?', 'Vai sozinho para o Morto no fim do turno do rival seguinte à entrada dele.'], ['Hoje é Happy Oro?', 'Quando alguém usa HAPPY ORO, ele volta do Morto para a mesa (ou para a mão, se não houver espaço).']],
-  'BCB-038': [['Maldito', 'Toda vez que o dono sofre dano, ganha +$100 de ATQ e DEF, mesmo no deck ou na mão.'], ['Bolsa de cocô', 'Ao entrar, tira $900 do CAIXA dos dois jogadores.']],
+  'BCB-038': [['Maldito', 'Toda vez que o dono sofre dano, ganha +$100 de ATQ e DEF, mesmo no deck ou na mão. Na sua mão, os pontos atuais aparecem em cima da carta.'], ['Bolsa de cocô', 'Ao entrar, tira $900 do CAIXA dos dois jogadores.']],
   'BCB-039': [['Um par', 'Fica virada para baixo. Quando o rival atacar, destrói quem atacou e também a criatura mais forte dele (sem criatura, uma mágica ou armadilha dele).']],
   'BCB-040': [['Cliente novo', 'Ao entrar, +$2.000 de CAIXA.'], ['Um breve anúncio', 'Ao entrar, as criaturas do rival na mesa não atacam na próxima rodada.']],
 };

@@ -154,34 +154,16 @@ export function legalActions(s: GameState): Action[] {
       }
       if (def.kind !== 'effect_instant') continue;
       seenFx.add(card.cardId);
-      if (def.durationTurns && freeZones(me.effects) === 0) continue;
-      const ab = def.abilities.find((a) => a.trigger === 'on_play');
-      const playCost = ab?.playCost as { sendOwnCreaturesToDead?: number } | undefined;
-      const choose = ab?.choose as { scope: string; department?: string } | undefined;
-      const eff = (ab?.effect ?? {}) as Record<string, unknown>;
-      if (eff.reviveFromDead) { // Freela: o jogador escolhe qual carta do Morto volta
-        if (freeZones(me.creatures) > 0) for (const ref of reviveOptions(me, eff.reviveFromDead as { maxAtk: number })) out.push({ type: 'playEffect', uid: card.uid, revive: ref.uid });
-        continue;
-      }
-      if (playCost?.sendOwnCreaturesToDead) {
-        for (const costs of combinations(mine.map((m) => m.c.uid), playCost.sendOwnCreaturesToDead)) {
-          out.push({ type: 'playEffect', uid: card.uid, costs: [...costs].sort() });
-        }
-      } else if (choose) {
-        // Alvo: qualquer criatura (Café, PIT) ou só as do rival (Férias). Quem é imune não pode ser alvo de efeito que prejudica.
-        const atk = (eff.atk as number | undefined) ?? 0;
-        const dfn = (eff.def as number | undefined) ?? 0;
-        const harmful = !!eff.vacation || atk < 0 || (dfn < 0 && atk <= 0);
-        const pool = choose.scope === 'opponent_creature' ? creaturesOf(s, other(s.active)) : allCreatures(s);
-        const targets = pool
-          .filter(({ c }) => !choose.department || cardDef(c.cardId).department === choose.department)
-          .filter(({ c }) => !harmful || !isImmune(cardDef(c.cardId), def))
-          .map(({ c }) => c.uid);
-        if (ab?.optional) out.push({ type: 'playEffect', uid: card.uid, target: null });
-        for (const t of targets) out.push({ type: 'playEffect', uid: card.uid, target: t });
-      } else {
-        out.push({ type: 'playEffect', uid: card.uid });
-      }
+      if (!(def.durationTurns && freeZones(me.effects) === 0)) effectPlays(s, card, out);
+      // Guardar virado para baixo: vai para a mesa sem efeito e pode ser usado a partir do próximo turno.
+      if (freeZones(me.effects) > 0) out.push({ type: 'setEffect', uid: card.uid });
+    }
+    // Efeitos guardados virados para baixo na mesa (do turno anterior em diante).
+    const seenSet = new Set<string>();
+    for (const e of me.effects) {
+      if (!e || !e.faceDown || e.setTurn >= s.turn || seenSet.has(e.cardId) || cardDef(e.cardId).kind !== 'effect_instant') continue;
+      seenSet.add(e.cardId);
+      effectPlays(s, e, out);
     }
 
     // Troca de modo: 1 vez por turno, não no turno em que entrou.
@@ -216,6 +198,40 @@ export function legalActions(s: GameState): Action[] {
 }
 
 /** Forma canônica de uma ação, para comparar sem depender da ordem dos campos. */
+/** As jogadas possíveis de um efeito instantâneo (da mão ou guardado virado na mesa): alvos, custos ou a carta do Morto. */
+function effectPlays(s: GameState, card: CardRef, out: Action[]): void {
+  const me = s.players[s.active];
+  const mine = creaturesOf(s, s.active);
+  const def = cardDef(card.cardId);
+  const ab = def.abilities.find((a) => a.trigger === 'on_play');
+  const playCost = ab?.playCost as { sendOwnCreaturesToDead?: number } | undefined;
+  const choose = ab?.choose as { scope: string; department?: string } | undefined;
+  const eff = (ab?.effect ?? {}) as Record<string, unknown>;
+  if (eff.reviveFromDead) { // Freela: o jogador escolhe qual carta do Morto volta
+    if (freeZones(me.creatures) > 0) for (const ref of reviveOptions(me, eff.reviveFromDead as { maxAtk: number })) out.push({ type: 'playEffect', uid: card.uid, revive: ref.uid });
+    return;
+  }
+  if (playCost?.sendOwnCreaturesToDead) {
+    for (const costs of combinations(mine.map((m) => m.c.uid), playCost.sendOwnCreaturesToDead)) {
+      out.push({ type: 'playEffect', uid: card.uid, costs: [...costs].sort() });
+    }
+  } else if (choose) {
+    // Alvo: qualquer criatura (Café, PIT) ou só as do rival (Férias). Quem é imune não pode ser alvo de efeito que prejudica.
+    const atk = (eff.atk as number | undefined) ?? 0;
+    const dfn = (eff.def as number | undefined) ?? 0;
+    const harmful = !!eff.vacation || atk < 0 || (dfn < 0 && atk <= 0);
+    const pool = choose.scope === 'opponent_creature' ? creaturesOf(s, other(s.active)) : allCreatures(s);
+    const targets = pool
+      .filter(({ c }) => !choose.department || cardDef(c.cardId).department === choose.department)
+      .filter(({ c }) => !harmful || !isImmune(cardDef(c.cardId), def))
+      .map(({ c }) => c.uid);
+    if (ab?.optional) out.push({ type: 'playEffect', uid: card.uid, target: null });
+    for (const t of targets) out.push({ type: 'playEffect', uid: card.uid, target: t });
+  } else {
+    out.push({ type: 'playEffect', uid: card.uid });
+  }
+}
+
 function actionKey(s: GameState, a: Action): string {
   // Cópias da mesma carta na mão são equivalentes: compara pelo cardId.
   const handCardId = (uid: string) => s.players[s.active].hand.find((c) => c.uid === uid)?.cardId ?? uid;
@@ -226,6 +242,8 @@ function actionKey(s: GameState, a: Action): string {
       return `play|${handCardId(a.uid)}|${a.target ?? ''}|${[...(a.costs ?? [])].sort().join(',')}|${a.revive ? s.players[s.active].dead.find((c) => c.uid === a.revive)?.cardId ?? a.revive : ''}`;
     case 'setTrap':
       return `trap|${handCardId(a.uid)}`;
+    case 'setEffect':
+      return `seteff|${handCardId(a.uid)}`;
     case 'discard':
       return `discard|${handCardId(a.uid)}`;
     case 'changeMode':
@@ -238,8 +256,12 @@ function actionKey(s: GameState, a: Action): string {
 }
 
 export function isLegal(s: GameState, a: Action): boolean {
-  if (a.type === 'summon' || a.type === 'playEffect' || a.type === 'setTrap' || a.type === 'discard') {
+  if (a.type === 'summon' || a.type === 'setTrap' || a.type === 'setEffect' || a.type === 'discard') {
     if (!s.players[s.active].hand.some((c) => c.uid === a.uid)) return false;
+  }
+  if (a.type === 'playEffect') {
+    const p = s.players[s.active];
+    if (!p.hand.some((c) => c.uid === a.uid) && !p.effects.some((e) => e?.uid === a.uid && e.faceDown)) return false;
   }
   if (a.type === 'summon' && onVacation(s.players[s.active], a.uid)) return false;
   const key = actionKey(s, a);
@@ -261,7 +283,8 @@ export function applyAction(state: GameState, action: Action): ApplyResult {
     case 'playEffect':
       doPlayEffect(s, ev, action.uid, action.target ?? null, action.costs ?? [], action.revive);
       break;
-    case 'setTrap': {
+    case 'setTrap':
+    case 'setEffect': {
       const p = s.players[me];
       const card = takeFromHand(p, action.uid);
       const zone = p.effects.indexOf(null);
@@ -676,7 +699,10 @@ function clearEffects(s: GameState, ev: GameEvent[], side: PlayerId): void {
 function doPlayEffect(s: GameState, ev: GameEvent[], uid: string, target: string | null, costs: string[], revive?: string): void {
   const side = s.active;
   const p = s.players[side];
-  const card = takeFromHand(p, uid);
+  // da mão ou de um efeito guardado virado na mesa
+  const zoneSet = p.effects.findIndex((e) => e?.uid === uid);
+  const card = zoneSet >= 0 ? toRef(p.effects[zoneSet]!) : takeFromHand(p, uid);
+  if (zoneSet >= 0) p.effects[zoneSet] = null;
   const def = cardDef(card.cardId);
   ev.push({ type: 'effectPlayed', player: side, uid, cardId: card.cardId, target });
 

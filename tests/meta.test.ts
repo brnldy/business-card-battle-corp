@@ -313,7 +313,7 @@ test('kit novo (13/12/2026): quem já jogava recebe as cartas e o deck do kit an
   const s = migrate(old, 3);
   for (const [id, n] of Object.entries(META.starterDeck.cards)) assert.ok(owned(s, id) >= n, id);
   assert.equal(s.decks[0].cards.length, 40);
-  assert.ok(s.decks[0].cards.includes('BCB-020'), 'o kit antigo virou o novo');
+  assert.ok(s.decks[0].cards.includes('BCB-037') && !s.decks[0].cards.includes('BCB-036'), 'o kit antigo virou o novo');
   assert.equal(s.decks[1].name, 'Meu', 'deck do jogador fica intacto');
   assert.equal(s.kit, META.starterDeck.version);
   assert.deepEqual(migrate(s, 3).decks, s.decks, 'não repete a troca');

@@ -243,14 +243,14 @@ export function combatPreview(p) {
 
 // ───────── etiquetas sobre a mesa ─────────
 // creature: { kind: 'creature', atk, def, mode, atkTone, defTone, locked, multi }
-// trap: { kind: 'trap', mine } · duration: { kind: 'duration', turns } · pile: { kind: 'pile', icon, n, label }
+// trap: { kind: 'trap', mine, kept } (kept = efeito guardado virado; o rival só vê "virada") · duration: { kind: 'duration', turns } · pile: { kind: 'pile', icon, n, label }
 export function chip(c) {
   if (c.kind === 'creature') {
     const seg = (icon, v, on, t) => `<span class="${cx('h-chip__seg', on && 'is-on', t && `is-${t}`)}">${ICON[icon]}${fmt(v)}${t === 'up' ? '<i>▲</i>' : t === 'down' ? '<i>▼</i>' : ''}</span>`;
     return `<div class="h-chip">${seg('atk', c.atk, c.mode === 'ATK', c.atkTone)}${seg('def', c.def, c.mode === 'DEF', c.defTone)}${c.locked ? `<span class="h-chip__flag">${ICON.lock}travada</span>` : ''}${c.multi ? `<span class="h-chip__flag" title="Pode atacar 2 vezes por turno">ataca 2×</span>` : ''}</div>`;
   }
   if (c.kind === 'fog') return `<div class="h-chip h-chip--trap"><span class="h-chip__seg">? na fumaça</span></div>`;
-  if (c.kind === 'trap') return `<div class="h-chip h-chip--trap"><span class="h-chip__seg">${ICON.trap}${c.mine ? 'sua armadilha' : 'armadilha'}</span></div>`;
+  if (c.kind === 'trap') return `<div class="h-chip h-chip--trap"><span class="h-chip__seg">${ICON.trap}${c.kept ? 'efeito guardado' : c.mine ? 'sua armadilha' : 'virada'}</span></div>`;
   if (c.kind === 'duration') return `<div class="h-chip h-chip--note"><span class="h-chip__seg">${ICON.clock}${c.turns} turno${c.turns > 1 ? 's' : ''}</span></div>`;
   return `<div class="h-chip h-chip--pile"><span class="h-chip__seg">${ICON[c.icon]}${esc(c.label)} <b>${c.n}</b></span></div>`;
 }

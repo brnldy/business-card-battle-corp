@@ -537,7 +537,7 @@
           "trigger": "on_attacked",
           "redirectAttack": {
             "to": "attacker_ally",
-            "usesPerGame": 2
+            "usesPerGame": 1
           }
         },
         {

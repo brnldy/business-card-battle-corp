@@ -43,7 +43,7 @@ export interface FieldCreature extends CardRef {
 
 export interface FieldEffect extends CardRef {
   faceDown: boolean;
-  /** Turnos restantes do dono; null = sem duração (armadilha armada). */
+  /** Turnos restantes do dono; null = sem duração (armadilha armada ou efeito guardado virado para baixo). */
   turnsLeft: number | null;
   setTurn: number;
 }
@@ -82,7 +82,7 @@ export interface GameState {
   winner: PlayerId | 'draw' | null;
   endReason: 'caixa' | 'turn_limit' | null;
   nextUid: number;
-  /** Usos de habilidades limitadas por partida, por uid da cópia (Filipe: 2 desvios). */
+  /** Usos de habilidades limitadas por partida, por uid da cópia (Filipe: 1 desvio). */
   uses?: Record<string, number>;
   /** Happy Oro: ninguém ataca enquanto turn <= este número. */
   peaceUntilTurn?: number;
@@ -94,6 +94,8 @@ export type Action =
   | { type: 'summon'; uid: string; mode: Mode; sacrifices: string[]; target?: string | null; fx?: boolean }
   | { type: 'playEffect'; uid: string; target?: string | null; costs?: string[]; /** Freela: qual carta do Morto volta */ revive?: string }
   | { type: 'setTrap'; uid: string }
+  /** Efeito virado para baixo na mesa, para usar num turno seguinte (o rival não sabe se é armadilha ou efeito). */
+  | { type: 'setEffect'; uid: string }
   | { type: 'changeMode'; uid: string }
   | { type: 'enterBattle' }
   | { type: 'attack'; uid: string; target: string | null }
