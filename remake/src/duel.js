@@ -27,6 +27,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const qEuler = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
 const Q_UP = qEuler(-Math.PI / 2, 0, 0), Q_DOWN = qEuler(Math.PI / 2, 0, 0), Q_DEF = qEuler(-Math.PI / 2, Math.PI / 2, 0);
 const Q_DOWN_OP = qEuler(Math.PI / 2, Math.PI, 0); // virada na mesa do rival: o topo para o lado dele (como ele a deitou)
+const DUSK = new THREE.Color(1, 0.52, 0.22); // luz de fim de tarde (18 Horas)
 const until = (p, ms) => Promise.race([p, wait(ms)]); // espera a mão do rival, com prazo (nunca trava a linha do tempo)
 const OPP_HAND_SPEED = 1.7; // a mão do rival joga mais rápido que o tempo de ensaio do laboratório (pega → pousa em ~1,4 s)
 const cardGeo = new THREE.PlaneGeometry(CARD.w, CARD.h);
@@ -96,7 +97,7 @@ export class Duel {
   indexCards() {
     for (const p of this.state.players) {
       for (const c of [...p.deck, ...p.hand, ...p.dead]) this.cardIndex.set(c.uid, c.cardId);
-      for (const c of [...p.creatures, ...p.effects]) if (c) this.cardIndex.set(c.uid, c.cardId);
+      for (const c of [...p.creatures, ...p.effects]) if (c) { this.cardIndex.set(c.uid, c.cardId); if (c.coveredBy) this.cardIndex.set(c.coveredBy.uid, c.coveredBy.cardId); }
     }
   }
   myTurn() { return this.active && this.state.active === ME && this.state.phase !== 'over'; }
@@ -144,11 +145,24 @@ export class Duel {
     for (const side of [ME, OP]) {
       const p = s.players[side];
       p.hand.forEach((c, i) => m.set(c.uid, { kind: 'hand', side, idx: i, n: p.hand.length }));
-      p.creatures.forEach((c, i) => c && m.set(c.uid, { kind: 'cr', side, idx: i, mode: c.mode }));
+      // Carniça do Banheiro na mesa do rival: as criaturas dele ficam viradas para você
+      const fog = side === OP && p.creatures.some((c) => c && cardDef(c.cardId).abilities.some((a) => a.hideOwnField));
+      p.creatures.forEach((c, i) => {
+        if (!c) return;
+        m.set(c.uid, { kind: 'cr', side, idx: i, mode: c.mode, ...(fog ? { faceDown: true } : {}) });
+        if (c.coveredBy) m.set(c.coveredBy.uid, { kind: 'cover', side, idx: i, mode: c.mode }); // o Mendigo por cima
+      });
       p.effects.forEach((c, i) => c && m.set(c.uid, { kind: 'fx', side, idx: i, faceDown: c.faceDown }));
       p.dead.forEach((c, i) => m.set(c.uid, { kind: 'dead', side, idx: i }));
     }
     return m;
+  }
+  /** animações das cartas de efeito novas (docs/CARTAS_NOVAS.md) */
+  async effectFx(e, posOf) {
+    if (e.cardId === 'BCB-023') await this.fx.timecard();                                  // 18 Horas: fim de tarde e cartão de ponto
+    if (e.cardId === 'BCB-024') await this.fx.chocolate(e.player);                         // Kit Kat: a barra se parte
+    if (e.cardId === 'BCB-030' && e.target) { const p = posOf(e.target); if (p) await this.fx.passport(p); } // Férias: passaporte carimbado
+    if (e.cardId === 'BCB-032') await this.fx.cake();                                      // Happy Oro: bolo amaldiçoado
   }
   deckPos(side) { const p = side === ME ? LAYOUT.myDeck : LAYOUT.oppDeck; return V(p.x, 0.03 + this.deckShown[side] * 0.006, p.z); }
   ensureCard(uid, side) {
@@ -191,6 +205,11 @@ export class Duel {
     }
     if (p.kind === 'held') { // na mão do rival (characters.js playCard): vai onde a pinça leva, sem atraso
       const sc = p.act.pose(T, c.tQuat); c.tScale = sc || c.scale; c.emissive = 0.5;
+      return;
+    }
+    if (p.kind === 'cover') { // o Mendigo deitado por cima da carta que ele cobriu, meio torto
+      this.slotPose({ ...p, kind: 'cr' }, T, c.tQuat); T.y += 0.03; T.x += (c.wob - 0.5) * 0.08; T.z += 0.05;
+      c.tQuat.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), (c.wob - 0.5) * 0.3));
       return;
     }
     if (p.kind === 'cr' || p.kind === 'fx') {
@@ -245,13 +264,14 @@ export class Duel {
   // ───────── linha do tempo de eventos ─────────
   async play(events, prev) {
     const sp = settings.get().speed, next = this.placements(this.state), D = (ms) => ms / sp;
-    const RELOC = new Set(['draw', 'summon', 'sacrifice', 'destroy', 'discard', 'mill', 'toHand', 'toDeck', 'trapSet', 'effectPlayed', 'effectExpired', 'trapTriggered', 'controlChange', 'modeChange']);
+    const RELOC = new Set(['cover', 'draw', 'summon', 'sacrifice', 'destroy', 'discard', 'mill', 'toHand', 'toDeck', 'trapSet', 'effectPlayed', 'effectExpired', 'trapTriggered', 'controlChange', 'modeChange']);
     const referenced = new Set(events.filter((e) => RELOC.has(e.type)).map((e) => e.uid));
     for (const [uid, pl] of next) if (!referenced.has(uid) && this.cards.has(uid)) this.setPlace(uid, pl, { noHop: true });
     const rel = (uid, opts) => { this.setPlace(uid, next.get(uid) ?? null, opts); };
     const ctx = { human: ME, names: this.names, cardOf: (u) => this.cardIndex.get(u) };
     const posOf = (uid) => this.cards.get(uid)?.group.position.clone();
     let lastCombat = null, tchan = false; // tchan: a Thays acabou de entrar (o próximo "volta pra mão" é dela)
+    let freela = false; // o Freela acabou de ser usado: a próxima volta do Morto passa pela porta de luz
 
     for (let i = 0; i < events.length; i++) {
       if (!this.active) return;
@@ -288,6 +308,12 @@ export class Duel {
         case 'summon': {
           const c = this.ensureCard(e.uid, e.player), pl = next.get(e.uid);
           const detail = () => this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} invocou em ${e.mode === 'ATK' ? 'ataque' : 'defesa'}.`] });
+          if (e.from === 'dead') { // volta do Morto: pela porta do Freela ou trazido de volta para a festa (Kemp)
+            if (freela) { freela = false; await this.fx.door(e.player); }
+            rel(e.uid, { hop: 1.1 }); sfx('whoosh'); this.floatAt(this.zonePos('cr', e.player, e.zone), 'voltou do Morto', 'good');
+            await wait(D(520)); sfx('place'); this.puff(this.zonePos('cr', e.player, e.zone), 18, [0.9, 0.88, 0.8]); await wait(D(200));
+            break;
+          }
           // o rival tira a carta do leque, mostra e pousa na casa (em defesa: pousa e depois gira, como quem vira a carta)
           const act = e.player === OP ? this.oppPlay(c, pl, { faceUp: true, show: 0.55 }) : null;
           if (act) {
@@ -307,6 +333,38 @@ export class Duel {
           if (e.cardId === 'BCB-013' && e.mode === 'DEF') await this.fx.cross(p);      // Paulo orando
           if (e.cardId === 'BCB-010') await this.fx.jaws(this.deckPos(e.player));       // a bocarra da Tênia morde o topo do deck
           if (e.cardId === 'BCB-017') tchan = true;
+          if (e.cardId === 'BCB-028') { this.floatAt(p, 'tá podre!', 'bad'); await this.fx.cloudBurst(p); } // a nuvem fica (update → fx.tick)
+          if (e.cardId === 'BCB-038') await this.fx.burp(p);                              // arroto verde
+          if (e.cardId === 'BCB-040') await this.fx.oroSign();                            // letreiro ORO roxo
+          break;
+        }
+        case 'cover': { // o Mendigo pousa por cima da criatura do rival e fica lá
+          const c = this.ensureCard(e.uid, e.player), to = posOf(e.target);
+          if (e.player === OP) { c.place = { kind: 'show', x: 0 }; c.hop = 1; c.hopH = 0.3; sfx('card'); this.ui.detail({ cardId: e.cardId, where: 'show', owner: 'opp', notes: [`${this.names[OP]} jogou o Mendigo por cima da sua carta.`] }); await wait(D(900)); }
+          rel(e.uid, { hop: 1.0 }); sfx('whoosh'); await wait(D(480));
+          sfx('place'); this.bump(0.2);
+          if (to) { this.puff(to, 30, [0.42, 0.4, 0.34]); this.floatAt(to, 'virou Mendigo', 'bad'); }
+          this.refreshChips(); await wait(D(420));
+          break;
+        }
+        case 'wipe': { this.ui.banner('Tá feio isso aí', 'faz de novo', 'trap'); await this.fx.fingerBeam(e.player); break; }
+        case 'vacation': { const p = posOf(e.uid); if (p) this.floatAt(p, 'de férias por 5 turnos', 'info'); await wait(D(300)); break; }
+        case 'wait': { this.ui.banner('Fila das marmitas', `${e.player === ME ? 'você espera' : `${this.names[OP]} espera`} 2 turnos`, e.player === ME ? 'foe' : 'me'); await this.fx.microwave(e.player); break; }
+        case 'peace': { this.ui.banner('Happy Oro!', 'ninguém ataca por 2 rodadas', 'me'); await wait(D(500)); break; }
+        case 'shuffleTarget': {
+          const a = this.atkCtx, f = posOf(e.from);
+          if (f) { this.floatAt(f, 'fumaça!', 'info'); this.puff(f, 20, [0.42, 0.5, 0.28]); }
+          sfx('glitch'); if (a) { const to = posOf(e.to); if (to) a.to = to; }
+          await wait(D(500));
+          break;
+        }
+        case 'leave': {
+          const c = this.cards.get(e.uid), side = this.sideOf(e.uid, prev);
+          if (c && e.cardId === 'BCB-037') {
+            this.ui.detail({ cardId: e.cardId, where: 'show', owner: side === ME ? 'me' : 'opp', notes: ['O Kemp só fica um turno do rival. Volta se alguém jogar o HAPPY ORO.'] });
+            this.floatAt(c.group.position, 'o Kemp foi embora', 'info');
+            await this.fx.drone(c, side);
+          }
           break;
         }
         case 'sacrifice': case 'destroy': case 'effectExpired': case 'discard': {
@@ -362,6 +420,8 @@ export class Duel {
             await until(act.showing, D(3000));
             sfx('effect'); this.sparkle(c.group.position, [0.6, 1, 0.85], 34); this.pulse('uAberr', 0.006, 500);
             if (e.cardId === 'BCB-003') await this.frost.set(this.frostLevel());           // ar no 16: a tela congela e trinca
+            if (e.cardId === 'BCB-025') freela = true;
+            await this.effectFx(e, posOf);
             if (stays) { await until(act.landed, D(6000)); act.letGo(); rel(e.uid, { noHop: true }); sfx('place'); }
             else { await until(act.shown, D(3000)); await this.dissolve(c, 0, 1, D(380)); act.letGo(); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
             break;
@@ -371,6 +431,8 @@ export class Duel {
           sfx('effect'); await wait(D(360));
           this.sparkle(c.group.position, [0.6, 1, 0.85], 34); this.pulse('uAberr', 0.006, 500);
           if (e.cardId === 'BCB-003') await this.frost.set(this.frostLevel());           // ar no 16: a tela congela e trinca
+          if (e.cardId === 'BCB-025') freela = true;
+          await this.effectFx(e, posOf);
           await wait(D(700));
           if (next.get(e.uid)?.kind === 'dead') { await this.dissolve(c, 0, 1, D(380)); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
           else { rel(e.uid, { hop: 0.6 }); await wait(D(380)); sfx('place'); }
@@ -380,6 +442,11 @@ export class Duel {
           const c = this.cards.get(e.uid);
           this.ui.banner('Armadilha!', cardDef(e.cardId).name, 'trap'); this.ui.detail({ cardId: e.cardId, where: 'show', owner: e.player === ME ? 'me' : 'opp', status: { tone: e.player === ME ? 'go' : 'stop', text: e.player === ME ? 'Sua armadilha disparou.' : `Armadilha de ${this.names[OP]} disparou.` } }); sfx('trap'); this.bump(0.3); this.pulse('uFlash', 0.5, 500, [1, 0.75, 0.1]); this.pulse('uGlitch', 1, 450);
           if (e.cardId === 'BCB-015') { const pa = posOf(e.against); if (pa) await this.fx.battery(pa); }   // a pilha de quem atacou morre
+          if (e.cardId === 'BCB-033') { const pa = posOf(e.against); if (pa) await this.fx.hourglass(pa); } // o PSD trava quem atacou
+          if (e.cardId === 'BCB-039') { // dois ingressos: quem atacou e a outra carta sorteada
+            const hits = events.slice(i + 1).filter((x) => x.type === 'destroy').slice(0, 2).map((x) => posOf(x.uid)).filter(Boolean);
+            if (hits.length) await this.fx.tickets(posOf(e.uid) ?? V(0, 0.1, 0), hits);
+          }
           if (c) { c.place = { kind: 'show', x: 0 }; c.hop = 1; c.hopH = 0.5; await wait(D(1000)); await this.dissolve(c, 0, 1, D(380)); rel(e.uid, { noHop: true }); this.snap(c); this.dissolve(c, 1, 0, D(200)); }
           break;
         }
@@ -458,6 +525,7 @@ export class Duel {
           break;
         }
         case 'heal': {
+          if (e.source === 'BCB-036') { const d = creaturesOf(this.state, e.player).find((l) => l.c.cardId === 'BCB-036'); const p = d && posOf(d.c.uid); if (p) await this.fx.chart(p); } // Dani: gráfico que sobe
           this.caixaShown[e.player] = e.caixa; sfx('heal');
           this.sparkle(e.player === ME ? V(0, 0.4, 1.9) : V(0, 0.6, -1.9), [0.5, 1, 0.55], 28);
           this.refreshHud(); await wait(D(520));
@@ -775,11 +843,23 @@ export class Duel {
     }
     if (a.type === 'attack' && a.target === null && !o.targetDone)
       return this.setSel({ stage: 'target', cands: uniq, uid: o.uid, attacker: a.uid, selectable: new Set(), allowNull: true, nullLabel: 'Atacar o CAIXA', label: 'Mesa do rival vazia' });
+    // Freela: qual carta do Morto volta (lista no estilo do relatório, mesmo com uma opção só)
+    if (!o.reviveDone && uniq.some((x) => x.revive)) return this.setSel({ stage: 'menu', cands: uniq, uid: o.uid, kinds: [...new Set(uniq.map((x) => `revive:${x.revive}`))], revive: true });
+    // efeito opcional sem alvo (Matte): usar ou não
+    if (!o.fxDone && new Set(uniq.map((x) => x.fx !== false)).size > 1) return this.setSel({ stage: 'menu', cands: uniq, uid: o.uid, kinds: ['fx:on', 'fx:off'] });
     this.apply(a);
   }
   pickMenu(key) {
     const s = this.sel; if (s?.stage !== 'menu') return;
     sfx('select');
+    if (key.startsWith('revive:')) { // risca o nome e a carta volta
+      const uid = key.slice(7); this.ui.strike(key); sfx('stamp');
+      const cands = s.cands.filter((a) => a.revive === uid), o = { uid: s.uid, setsDone: true, targetDone: true, fxDone: true, reviveDone: true };
+      this.sel = { ...s, stage: 'striking' };
+      setTimeout(() => { this.setSel(null); this.resolve(cands, o); }, 520 / settings.get().speed);
+      return;
+    }
+    if (key.startsWith('fx:')) return this.resolve(s.cands.filter((a) => (a.fx !== false) === (key === 'fx:on')), { uid: s.uid, setsDone: true, targetDone: true, fxDone: true });
     if (key === 'goAttack') { const uid = s.uid; this.apply({ type: 'enterBattle' }).then(() => { if (this.canAct() && this.cards.get(uid)?.place?.kind === 'cr') this.clickCreature(uid); }); return; }
     this.resolve(s.cands.filter((a) => menuKey(a) === key), { uid: s.uid });
   }
@@ -819,6 +899,12 @@ export class Duel {
     const s = this.sel;
     this.slotGlow.visible = false;
     if (!s) { this.ui.menu(null); this.ui.prompt(null); this.refreshGlows(); return; }
+    if (s.stage === 'striking') return;
+    if (s.stage === 'menu' && s.revive) {
+      const n = (v) => (v ?? 0).toLocaleString('pt-BR');
+      this.ui.menu({ kind: 'revive', title: 'Freela · quem volta?', options: s.kinds.map((k) => { const d = cardDef(this.cardIndex.get(k.slice(7))); return { key: k, label: d.name, stats: `ATQ ${n(d.atk)} · DEF ${n(d.def)}` }; }) });
+      this.ui.prompt(null); return;
+    }
     if (s.stage === 'menu') {
       const def = cardDef(this.cardIndex.get(s.uid)), f = findCreature(this.state, s.uid);
       const opt = (k) => {
@@ -826,6 +912,8 @@ export class Duel {
         if (k === 'summon:DEF') return { icon: 'def', tone: 'def', label: 'Invocar em defesa', keycap: 'D', sub: 'Não ataca. Se for destruída, o seu CAIXA não sofre.' };
         if (k === 'playEffect') return { icon: 'fx', label: 'Usar efeito', keycap: 'Enter', sub: def.durationTurns ? `Fica na mesa por ${def.durationTurns} turnos seus.` : 'Vale agora. Depois a carta vai para o Morto.' };
         if (k === 'setTrap') return { icon: 'trap', label: 'Armar armadilha', keycap: 'Enter', sub: 'Fica virada para baixo e dispara quando o rival atacar.' };
+        if (k === 'fx:on') { const ab = def.abilities.find((x) => x.trigger === 'on_summon' && x.optional); return { icon: 'fx', tone: 'atk', label: 'Usar o efeito', keycap: 'Enter', sub: ab ? `${ab.name}` : 'Vale agora.' }; }
+        if (k === 'fx:off') return { icon: 'summon', label: 'Invocar sem o efeito', sub: 'A carta entra e nada mais acontece.' };
         if (k === 'discard') return { icon: 'bin', tone: 'stop', label: 'Descartar', sub: 'Manda a carta para o Morto.' };
         if (k === 'goAttack' || k === 'attack') return { icon: 'atk', tone: 'atk', label: 'Atacar', keycap: 'A', sub: k === 'goAttack' ? 'Começa a batalha. Depois, nada de jogar cartas.' : 'Escolha o alvo em seguida.' };
         if (k === 'changeMode') return f?.c.mode === 'ATK' ? { icon: 'swap', label: 'Passar para defesa', keycap: 'D', sub: 'Para de atacar e protege o seu CAIXA. 1 vez por turno.' } : { icon: 'swap', label: 'Passar para ataque', keycap: 'D', sub: 'Volta a poder atacar. 1 vez por turno.' };
@@ -922,7 +1010,9 @@ export class Duel {
     for (const side of [ME, OP]) {
       const p = s.players[side];
       p.creatures.forEach((c) => {
-        if (!c || this.cards.get(c.uid)?.place?.kind !== 'cr') return;
+        const pl = this.cards.get(c?.uid)?.place;
+        if (!c || pl?.kind !== 'cr') return;
+        if (pl.faceDown) { out.push({ id: c.uid, uid: c.uid, chip: { kind: 'fog', mine: false } }); return; } // escondida pela Carniça
         const st = statsOf(s, c.uid), d = cardDef(c.cardId), tone = (v, b) => (v > b ? 'up' : v < b ? 'down' : null);
         out.push({ id: c.uid, uid: c.uid, chip: { kind: 'creature', atk: st.atk, def: st.def, mode: c.mode, atkTone: tone(st.atk, d.atk ?? 0), defTone: tone(st.def, d.def ?? 0), locked: c.lockedUntilOwnerTurn > 0 && c.lockedUntilOwnerTurn >= p.turnsStarted, multi: maxAttacks(c.cardId) > 1 } });
       });
@@ -953,6 +1043,8 @@ export class Duel {
     const s = this.state;
     if (p.kind === 'hand' && p.side === OP) return { faceDown: true, notes: [`Mão de ${this.names[OP]}: ${p.n} carta${p.n > 1 ? 's' : ''}.`] };
     if (p.kind === 'fx' && p.faceDown && p.side === OP) return { faceDown: true, notes: ['Armadilha do rival: dispara no seu ataque.'] };
+    if (p.kind === 'cr' && p.faceDown && p.side === OP) return { faceDown: true, notes: ['A fumaça da Carniça esconde esta carta. O ataque cai numa carta sorteada.'] };
+    if (p.kind === 'cover') return { cardId: 'BCB-027', where: 'table', owner: p.side === ME ? 'me' : 'opp', notes: ['O Mendigo cobre esta carta até as duas saírem da mesa.'] };
     if (p.kind === 'held') return p.faceUp ? { cardId: c.cardId, where: 'show', owner: 'opp', notes: [`Na mão de ${this.names[OP]}.`] } : { faceDown: true, notes: [`${this.names[OP]} está baixando uma carta virada.`] };
     const owner = p.side === ME ? 'me' : 'opp';
     if (p.kind === 'hand') {
@@ -1073,6 +1165,16 @@ export class Duel {
     this.flick = Math.max(0, (this.flick ?? 0) - dt * 1.8);
     const fl = (this.flick > 0 && Math.sin(t * 90) > 0.2 ? 1 - this.flick * 0.7 : 1) * (this.lampOn ?? 1);
     R.lamp.intensity = R.lampBase * fl;
+    // 18 Horas na mesa: a luminária fica alaranjada de fim de tarde enquanto o efeito dura
+    const dusk = this.state?.players.some((p) => p.effects.some((x) => x && !x.faceDown && x.cardId === 'BCB-023')) ? 1 : 0;
+    this.duskK = (this.duskK ?? 0) + (dusk - (this.duskK ?? 0)) * Math.min(1, dt * 1.5);
+    this.lampCol0 ??= R.lamp.color.clone();
+    R.lamp.color.copy(this.lampCol0).lerp(DUSK, this.duskK * 0.75);
+    // Carniça na mesa (nuvem verde com moscas) e bolo do Happy Oro durante a paz
+    if (this.state && this.active) {
+      const st = this.state, fogSides = new Set([0, 1].filter((sd) => st.players[sd].creatures.some((c) => c && c.cardId === 'BCB-028')));
+      this.fx.tick(dt, t, { fogSides, peace: (st.peaceUntilTurn ?? 0) >= st.turn && st.phase !== 'over' });
+    }
     if (R.bulb) R.bulb.material.color.setRGB(1 * fl, 0.89 * fl, 0.66 * fl);
     R.cold.intensity = R.coldBase * (0.35 + 0.65 * fl);
     const bad = (Math.sin(t * 3.1) > 0.93 || Math.random() < 0.01) ? 0.15 : 1;

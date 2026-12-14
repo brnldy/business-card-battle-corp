@@ -20,7 +20,8 @@ export const META = metaData as unknown as {
   startingPatrimonio: number; historyLimit: number; maxDecks: number; recycleRate: number; lossReward: number;
   singlePrice: Record<Rarity, number>;
   booster: { price: number; size: number; odds: Record<Rarity, number> };
-  starterDeck: { name: string; cards: Record<string, number> };
+  /** version sobe quando o kit muda; previous = o kit anterior (para trocar o deck de quem não mexeu nele) */
+  starterDeck: { name: string; version?: number; previous?: Record<string, number>; cards: Record<string, number> };
   readyDecks: ReadyDeckDef[]; cosmetics: CosmeticDef[];
   missionsPerDay: number; missions: MissionDef[]; achievements: AchievementDef[];
 };
@@ -47,6 +48,8 @@ export interface Save {
   cosmetics: { owned: string[]; logo: string; back: string };
   /** campanha de 30 batalhas (src/meta/campaign.ts) */
   campaign: CampaignState;
+  /** versão do kit do novato que este save já recebeu */
+  kit?: number;
 }
 
 const expand = (cards: Record<string, number>): string[] => Object.entries(cards).flatMap(([id, n]) => Array<string>(n).fill(id));
@@ -66,6 +69,7 @@ export function newSave(seed = 1): Save {
     history: [], stats: emptyStats(), missions: { day: '', list: [] }, achievements: {},
     cosmetics: { owned: free, logo: free.find((id) => id.startsWith('logo-'))!, back: free.find((id) => id.startsWith('back-'))! },
     campaign: newCampaign(seed ^ 0x2c1b3c6d),
+    kit: META.starterDeck.version ?? 1,
   };
 }
 /** Conserta saves antigos ou incompletos sem jogar fora o que o jogador já tem. */
@@ -80,6 +84,18 @@ export function migrate(raw: unknown, seed = 1): Save {
   s.collection = Object.fromEntries(Object.entries(s.collection ?? {}).filter(([id, n]) => CARDS_BY_ID.has(id) && n > 0));
   s.decks = (Array.isArray(s.decks) ? s.decks : []).map((d) => ({ name: String(d.name ?? 'Deck'), cards: (d.cards ?? []).filter((id) => CARDS_BY_ID.has(id)) }));
   if (!s.decks.length) { s.decks = base.decks; for (const [id, n] of Object.entries(META.starterDeck.cards)) s.collection[id] = Math.max(s.collection[id] ?? 0, n); }
+  // Kit novo (13/12/2026: cartas BW_0020 a BW_0040): quem já jogava ganha as cartas do kit novo.
+  // O deck do kit antigo, se ninguém mexeu nele, vira o kit novo; senão o kit novo entra como deck a mais (se couber).
+  const kitV = META.starterDeck.version ?? 1;
+  if ((r.kit ?? 1) < kitV) {
+    for (const [id, n] of Object.entries(META.starterDeck.cards)) s.collection[id] = Math.max(s.collection[id] ?? 0, n);
+    const kitList = expand(META.starterDeck.cards);
+    const oldKey = META.starterDeck.previous ? listKey(expand(META.starterDeck.previous)) : null;
+    const i = oldKey ? s.decks.findIndex((d) => listKey(d.cards) === oldKey) : -1;
+    if (i >= 0) s.decks[i] = { name: META.starterDeck.name, cards: kitList };
+    else if (!s.decks.some((d) => listKey(d.cards) === listKey(kitList)) && s.decks.length < META.maxDecks) s.decks.push({ name: META.starterDeck.name, cards: kitList });
+  }
+  s.kit = kitV;
   s.activeDeck = Math.min(Math.max(0, s.activeDeck | 0), s.decks.length - 1);
   s.cosmetics.owned = [...new Set([...freeCosmetics(), ...(s.cosmetics.owned ?? [])])].filter((id) => META.cosmetics.some((c) => c.id === id));
   if (!s.cosmetics.owned.includes(s.cosmetics.logo)) s.cosmetics.logo = base.cosmetics.logo;

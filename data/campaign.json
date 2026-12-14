@@ -8,7 +8,7 @@
     "ESCURO S.A.", "PETROBRASA", "AMBEBE", "KODARK", "ORÁCULO S.A.", "IKÉIA", "NESCAOS", "XOPII", "FACEBUG"
   ],
   "tiers": [
-    { "from": 1, "to": 10, "name": "Varejo de bairro", "ai": "sloppy", "deck": "pool", "reward": 1 },
+    { "from": 1, "to": 10, "name": "Varejo de bairro", "ai": "sloppy", "deck": "weak", "weakExtraFrom": 6, "mistake": [0.5, 0.15], "reward": 1 },
     { "from": 11, "to": 20, "name": "Multinacionais", "ai": "normal", "deck": "market", "reward": 1.5 },
     { "from": 21, "to": 29, "name": "Conglomerados", "ai": "sharp", "deck": "theme", "reward": 2 }
   ],
@@ -16,13 +16,16 @@
     "name": "O CONSELHO",
     "ai": "sharp",
     "reward": 4,
-    "deck": {"BCB-001":3,"BCB-002":3,"BCB-003":3,"BCB-004":2,"BCB-005":2,"BCB-007":3,"BCB-010":3,"BCB-012":2,"BCB-013":2,"BCB-014":2,"BCB-015":3,"BCB-016":3,"BCB-017":3,"BCB-018":3,"BCB-019":3}
+    "deck": {"BCB-002":2,"BCB-004":3,"BCB-005":1,"BCB-007":3,"BCB-008":3,"BCB-010":3,"BCB-011":2,"BCB-013":3,"BCB-015":1,"BCB-016":3,"BCB-017":2,"BCB-018":3,"BCB-019":3,"BCB-022":1,"BCB-029":1,"BCB-032":1,"BCB-033":2,"BCB-039":1,"BCB-040":2}
   },
   "ai": {
     "sloppy": { "mistake": 0.22, "weights": "default" },
     "normal": { "mistake": 0, "weights": "default" },
     "sharp": { "mistake": 0, "weights": "sharp" }
   },
+  "_weakPool": "Primeira faixa (13/12/2026): a rival joga só com cartas comuns e fracas (weakPool); da 6ª batalha em diante entram também as médias (weakExtra). Ela erra metade das jogadas na 1ª batalha, caindo até 15% na 10ª.",
+  "weakPool": ["BCB-001", "BCB-002", "BCB-006", "BCB-008", "BCB-009", "BCB-010", "BCB-012", "BCB-013", "BCB-014", "BCB-024", "BCB-029", "BCB-033", "BCB-034", "BCB-037"],
+  "weakExtra": ["BCB-004", "BCB-007", "BCB-015", "BCB-016", "BCB-018", "BCB-026", "BCB-035"],
   "themeDecks": [
     { "name": "Criação em fúria", "cards": { "BCB-004": 3, "BCB-001": 3, "BCB-019": 3, "BCB-007": 3, "BCB-002": 3, "BCB-016": 3, "BCB-017": 3, "BCB-018": 3, "BCB-010": 3, "BCB-012": 3, "BCB-008": 3, "BCB-015": 3, "BCB-006": 2, "BCB-011": 2 } },
     { "name": "Frente fria", "cards": { "BCB-002": 3, "BCB-003": 3, "BCB-013": 3, "BCB-011": 3, "BCB-018": 3, "BCB-019": 3, "BCB-004": 3, "BCB-007": 3, "BCB-015": 3, "BCB-010": 3, "BCB-006": 3, "BCB-001": 3, "BCB-016": 2, "BCB-005": 2 } },

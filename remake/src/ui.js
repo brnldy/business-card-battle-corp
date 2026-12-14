@@ -378,7 +378,9 @@ export class UI {
   }
   limit(text) { this.show('slot-limit', !!text); if (text) $('#slot-limit').innerHTML = C.toast({ text, tone: 'stop' }); }
   // menu de ação: { title, note, options } | null
-  menu(p) { const m = $('#amenu'); this.show('amenu', !!p); if (p) m.innerHTML = C.actionMenu(p); }
+  menu(p) { const m = $('#amenu'); this.show('amenu', !!p); if (p) m.innerHTML = p.kind === 'revive' ? C.reviveList(p) : C.actionMenu(p); }
+  /** risca uma opção da lista (Freela) */
+  strike(key) { const b = $('#amenu')?.querySelector(`[data-k="${key}"]`); if (b) { b.classList.add('is-struck'); b.closest('.h-revive')?.querySelectorAll('button').forEach((x) => { x.disabled = true; }); } }
   menuPos(x, y) { const m = $('#amenu'), z = this.scale, W = window.innerWidth / z; m.style.left = `${Math.max(16 + 248 + 16 + 130, Math.min(W - 146, x / z))}px`; m.style.top = `${Math.max(220, y / z - 12)}px`; }
   // ficha da carta: props de C.cardSheet | null
   detail(d) {

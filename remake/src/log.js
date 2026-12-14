@@ -12,7 +12,14 @@ export function describeEvent(e, ctx) {
     case 'turnStart': return `── Turno ${e.turn} / ${e.player === ctx.human ? 'sua vez' : `vez de ${ctx.names[e.player]}`} ──`;
     case 'draw': return e.player === ctx.human ? `Você comprou ${nm(ctx, e.cardId)}.` : `${ctx.names[e.player]} comprou uma carta.`;
     case 'drawSkipped': return e.reason === 'hand_limit' ? `${who(ctx, e.player)}: mão cheia, a compra espera.` : `${who(ctx, e.player)}: deck vazio, sem compra.`;
-    case 'summon': return `${who(ctx, e.player)} invocou ${nm(ctx, e.cardId)} em ${md(e.mode)}.`;
+    case 'summon': return e.from === 'dead' ? `${nm(ctx, e.cardId)} voltou do Morto para a mesa${e.player === ctx.human ? ' (sua)' : ` de ${ctx.names[e.player]}`}.` : `${who(ctx, e.player)} invocou ${nm(ctx, e.cardId)} em ${md(e.mode)}.`;
+    case 'cover': return `${who(ctx, e.player)} jogou o MENDIGO por cima de ${nm(ctx, e.was)}: agora ela é um Mendigo.`;
+    case 'wipe': return `TÁ FEIO, FAZ DE NOVO! A mesa e a mão de ${who(ctx, e.player)} foram para o Morto.`;
+    case 'vacation': return `${nm(ctx, e.cardId)} saiu de férias: volta para a mão e fica 5 turnos sem poder entrar.`;
+    case 'wait': return `${who(ctx, e.player)} está na fila das marmitas: 2 turnos sem invocar nem atacar.`;
+    case 'peace': return 'HAPPY ORO! Ninguém ataca por 2 rodadas.';
+    case 'shuffleTarget': return `A fumaça da CARNIÇA confundiu o ataque: acertou ${nm(ctx, e.to)}.`;
+    case 'leave': return `${nm(ctx, e.cardId)} foi embora sem avisar.`;
     case 'sacrifice': return `${nm(ctx, e.cardId)} foi sacrificado.`;
     case 'modeChange': return `${nm(ctx, e.uid)} passou para ${md(e.mode)}.`;
     case 'effectPlayed': return `${who(ctx, e.player)} usou ${nm(ctx, e.cardId)}${e.target ? ` em ${nm(ctx, e.target)}` : ''}.`;

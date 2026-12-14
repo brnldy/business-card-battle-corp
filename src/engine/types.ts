@@ -32,6 +32,13 @@ export interface FieldCreature extends CardRef {
   lockedUntilOwnerTurn: number;
   mods: StatMod[];
   flags: Record<string, boolean>;
+  /** Os Mascotes: quantas rodadas já passaram na mesa (a aura cresce a cada turno do dono). */
+  stacks?: number;
+  /** Kemp: sai da mesa no fim deste turno global. */
+  expiresAtTurn?: number;
+  /** Mendigo por cima: a carta original embaixo (ela vira o Mendigo até sair da mesa) e o Mendigo que a cobre. */
+  coveredCardId?: string;
+  coveredBy?: CardRef;
 }
 
 export interface FieldEffect extends CardRef {
@@ -56,6 +63,12 @@ export interface PlayerState {
   summonsThisTurn: number;
   /** Mão no limite: a compra do turno espera até abrir espaço (GDD §7.1). */
   pendingDraw: boolean;
+  /** Férias: cartas na mão que só podem voltar à mesa quando turnsStarted passar deste número (por uid). */
+  vacation?: Record<string, number>;
+  /** Fila das Marmitas: não invoca nem ataca enquanto turnsStarted <= este número. */
+  waitUntilTurn?: number;
+  /** Bolsonaro Jimin: +$100 por dano sofrido pelo dono, por uid da cópia (vale no deck, na mão e na mesa). */
+  maldito?: Record<string, number>;
 }
 
 export interface GameState {
@@ -71,13 +84,15 @@ export interface GameState {
   nextUid: number;
   /** Usos de habilidades limitadas por partida, por uid da cópia (Filipe: 2 desvios). */
   uses?: Record<string, number>;
+  /** Happy Oro: ninguém ataca enquanto turn <= este número. */
+  peaceUntilTurn?: number;
   /** Só para testes: força o resultado das próximas moedas. */
   debugCoins?: Coin[];
 }
 
 export type Action =
-  | { type: 'summon'; uid: string; mode: Mode; sacrifices: string[]; target?: string | null }
-  | { type: 'playEffect'; uid: string; target?: string | null; costs?: string[] }
+  | { type: 'summon'; uid: string; mode: Mode; sacrifices: string[]; target?: string | null; fx?: boolean }
+  | { type: 'playEffect'; uid: string; target?: string | null; costs?: string[]; /** Freela: qual carta do Morto volta */ revive?: string }
   | { type: 'setTrap'; uid: string }
   | { type: 'changeMode'; uid: string }
   | { type: 'enterBattle' }
@@ -91,7 +106,14 @@ export type GameEvent =
   | { type: 'turnStart'; player: PlayerId; turn: number }
   | { type: 'draw'; player: PlayerId; uid: string; cardId: string }
   | { type: 'drawSkipped'; player: PlayerId; reason: 'first_turn' | 'deck_empty' | 'hand_limit' }
-  | { type: 'summon'; player: PlayerId; uid: string; cardId: string; mode: Mode; zone: number }
+  | { type: 'summon'; player: PlayerId; uid: string; cardId: string; mode: Mode; zone: number; from?: 'dead' | 'hand' }
+  | { type: 'cover'; player: PlayerId; uid: string; target: string; cardId: string; was: string }
+  | { type: 'wipe'; player: PlayerId; source: string }
+  | { type: 'vacation'; uid: string; cardId: string; untilOwnerTurn: number }
+  | { type: 'wait'; player: PlayerId; untilOwnerTurn: number; source: string }
+  | { type: 'peace'; untilTurn: number; source: string }
+  | { type: 'shuffleTarget'; attacker: string; from: string; to: string; by: string }
+  | { type: 'leave'; uid: string; cardId: string; source: string }
   | { type: 'sacrifice'; player: PlayerId; uid: string; cardId: string }
   | { type: 'modeChange'; uid: string; mode: Mode }
   | { type: 'effectPlayed'; player: PlayerId; uid: string; cardId: string; target?: string | null }

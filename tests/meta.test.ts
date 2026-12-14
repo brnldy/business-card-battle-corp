@@ -51,8 +51,9 @@ test('deck: aponta carta faltando, cópia demais e carta que o jogador não tem'
   assert.match(deckErrors(s, deck.slice(1))[0], /Faltam 1/);
   const semTer = [...deck.slice(1), 'BCB-005'];
   assert.match(deckErrors(s, semTer).join(' '), /CHAT GPT.*só tem 0/);
-  const demais = [...deck.filter((id) => id !== 'BCB-014'), 'BCB-001', 'BCB-001'];
-  assert.match(deckErrors(s, demais).join(' '), /máximo é 3/);
+  const rich4 = { ...s, collection: { ...s.collection, 'BCB-001': 4 } };
+  const demais = [...deck.filter((id) => id !== 'BCB-001').slice(0, 36), 'BCB-001', 'BCB-001', 'BCB-001', 'BCB-001'];
+  assert.match(deckErrors(rich4, demais).join(' '), /máximo é 3/);
 });
 
 test('deck: salvar, criar, apagar e a conquista de montar o próprio deck', () => {
@@ -136,6 +137,7 @@ test('pacote: entrega o tamanho certo, cobra o preço e não repete carta comple
   let s = rich(newSave(42));
   const missing = () => CARDS.reduce((n, c) => n + Math.max(0, DECK_RULES.maxCopies - owned(s, c.id)), 0);
   let packs = 0;
+  const maxPacks = Math.ceil(missing() / META.booster.size); // cada pacote preenche 3 vagas: nunca passa disso
   while (missing() > 0) {
     const before = missing();
     const r = ok(buyBooster(s));
@@ -143,7 +145,7 @@ test('pacote: entrega o tamanho certo, cobra o preço e não repete carta comple
     assert.equal(r.save.patrimonio, s.patrimonio - META.booster.price + r.unlocked.reduce((n, a) => n + a.reward, 0));
     s = r.save; packs++;
     assert.equal(missing(), Math.max(0, before - META.booster.size), 'cada carta do pacote preenche uma vaga');
-    assert.ok(packs < 20);
+    assert.ok(packs <= maxPacks);
   }
   assert.equal(distinctOwned(s), CARDS.length);
   const extra = ok(buyBooster(s));
@@ -302,4 +304,17 @@ test('tracker: conta invocações, dano, ataque direto e destruições só do la
   ], state);
   assert.deepEqual({ ...t.c, plays: undefined }, { ...counters({ summon: 1, direct: 1, damage: 1000, biggestHit: 1000, destroy: 1 }), plays: undefined });
   assert.deepEqual(t.c.plays, { 'BCB-012': 1 });
+});
+
+test('kit novo (13/12/2026): quem já jogava recebe as cartas e o deck do kit antigo vira o novo', () => {
+  const prev = META.starterDeck.previous!;
+  const oldList = Object.entries(prev).flatMap(([id, n]) => Array<string>(n).fill(id));
+  const old = { ...newSave(3), kit: undefined, collection: { ...prev }, decks: [{ name: 'Kit do novato', cards: oldList }, { name: 'Meu', cards: oldList.slice().reverse().slice(0, 39).concat('BCB-012') }] };
+  const s = migrate(old, 3);
+  for (const [id, n] of Object.entries(META.starterDeck.cards)) assert.ok(owned(s, id) >= n, id);
+  assert.equal(s.decks[0].cards.length, 40);
+  assert.ok(s.decks[0].cards.includes('BCB-020'), 'o kit antigo virou o novo');
+  assert.equal(s.decks[1].name, 'Meu', 'deck do jogador fica intacto');
+  assert.equal(s.kit, META.starterDeck.version);
+  assert.deepEqual(migrate(s, 3).decks, s.decks, 'não repete a troca');
 });

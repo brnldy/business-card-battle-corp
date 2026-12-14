@@ -845,7 +845,12 @@ export function createRival(scene, look, { place, table, badgeMat }) {
   const badge = mesh(new THREE.PlaneGeometry(0.4, 0.53), badgeMat);
   const cb = B.Chest ?? B.Torso; const cp = V3(); if (cb) cb.getWorldPosition(cp);
   badge.position.copy(opp.worldToLocal(cp.clone())).add(V3(-0.72, 0.55, 0.98)); badge.rotation.x = -0.22; opp.add(badge);
-  opp.updateMatrixWorld(true); cb?.attach(badge);
+  opp.updateMatrixWorld(true);
+  if (look.body === 'business_woman') { // o busto do corpo feminino é mais saliente: o crachá vem 10 cm para a frente e deita um pouco mais
+    const wp = badge.getWorldPosition(V3()).add(V3(0, 0, 0.1)); badge.position.copy(opp.worldToLocal(wp)); badge.rotation.x -= 0.15;
+    opp.updateMatrixWorld(true);
+  }
+  cb?.attach(badge);
   // cabeça: o pivô (que duel.js gira) passa para o osso. TV: o giro vai direto; pessoas: encaram o jogador e,
   // derrotadas, tombam para a frente. Numa ação, os olhos acompanham a mão (look = quanto, e para onde)
   const qh = Q(), eh = new THREE.Euler(), gaze = { w: 0, yaw: 0, pitch: 0 }, hpos = V3();

@@ -117,6 +117,14 @@ body.theme-buckshot .h-folder__name { text-transform: uppercase; }
 .h-log__list { padding: 0 10px 22px; gap: 0; font: 400 19px/22px var(--f-title); text-transform: uppercase; scrollbar-width: none; }
 .h-log__turn { margin: 0; padding: 0; height: 22px; border: none; font: 400 19px/22px var(--f-title); letter-spacing: 0.02em; color: #f7f1df; background: #2a2a26; padding: 0 6px; justify-self: start; }
 .h-log__line { gap: 8px; color: #2a2a26; } .h-log__line i { width: 8px; height: 12px; border-radius: 0; margin-top: 5px; background: #8a917f; } .h-log__line.is-me i { background: #2a2a26; } .h-log__line.is-opp i { background: var(--ds-red); }
+/* Freela: a lista de quem volta do Morto, no mesmo papel do relatório (uma linha = uma faixa de 44px) */
+.h-revive { padding-bottom: 0; width: 410px; max-height: none; } .h-revive__list { padding: 0 10px; }
+.h-revive__opt { height: 44px; padding: 0 4px; border-bottom: none; color: #2a2a26; font: 400 19px/22px var(--f-title); text-transform: uppercase; align-items: center; }
+.h-revive__opt:hover { background: rgba(42, 42, 38, 0.08); color: #000; }
+.h-revive__name { font: inherit; } .h-revive__name::after { height: 3px; background: var(--ds-red); top: 45%; }
+.h-revive__stats { font: inherit; font-size: 16px; color: #55594e; }
+.h-revive__opt.is-struck .h-revive__name { color: #8a917f; }
+.h-revive__foot { height: 44px; display: flex; align-items: center; padding: 0 10px; border-top: 1.5px dashed rgba(27, 20, 13, 0.45); font: 400 15px/18px var(--f-title); text-transform: uppercase; color: #55594e; }
 .h-log__line.t-damage { color: var(--ds-red); } .h-log__line.t-heal { color: var(--ds-green); } .h-log__line.t-trapTriggered, .h-log__line.t-gameOver { color: #2a2a26; }
 /* anúncio de turno: carimbo */
 .h-banner { padding: 10px 30px 8px; gap: 0; border-radius: 6px; background: var(--ds-tex-card); color: var(--ds-ink); border: 5px solid var(--ds-ink); outline: 2px solid var(--ds-ink); outline-offset: 4px; box-shadow: 6px 9px 0 6px rgba(0, 0, 0, 0.45); transform: rotate(-3deg); }

@@ -194,7 +194,7 @@
           "name": "Horário de pico",
           "trigger": "continuous",
           "condition": {
-            "cardOnField": "BCB-18HRS",
+            "cardOnField": "BCB-023",
             "side": "any"
           },
           "aura": {
@@ -218,7 +218,7 @@
       "def": 1400,
       "immunities": [
         "Barulho",
-        "card:BCB-FERIAS"
+        "card:BCB-030"
       ],
       "abilities": [
         {
@@ -441,7 +441,7 @@
             "until": "leaves_field",
             "defReductionImmune": [
               "BCB-004",
-              "BCB-GUSTAVO"
+              "BCB-020"
             ]
           }
         }
@@ -554,6 +554,533 @@
         }
       ],
       "art": "cards/full/BW_0019.png",
+      "rarity": "legendary"
+    },
+    {
+      "id": "BCB-020",
+      "name": "GUSTAVO",
+      "kind": "creature",
+      "element": "Mental",
+      "department": "Criacao",
+      "cost": 0,
+      "atk": 1900,
+      "def": 1700,
+      "abilities": [
+        {
+          "name": "Já liberei.",
+          "trigger": "continuous",
+          "combatBonusVsDepartment": {
+            "department": "Atendimento",
+            "atk": 250,
+            "def": 250
+          }
+        },
+        {
+          "name": "Chega, Bruno!",
+          "trigger": "continuous",
+          "suppressCard": "BCB-001"
+        },
+        {
+          "name": "Férias de novo?",
+          "trigger": "on_destroyed_in_combat",
+          "effect": {
+            "ownerDraws": 2
+          }
+        }
+      ],
+      "art": "cards/full/BW_0020.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-021",
+      "name": "TATI, A PRODUTORA GRÁFICA",
+      "kind": "creature",
+      "element": "Mental",
+      "department": "Criacao",
+      "cost": 2,
+      "atk": 1200,
+      "def": 3000,
+      "immunities": [
+        "kind:effect"
+      ],
+      "abilities": [
+        {
+          "name": "The Wrathful Marshal of the Printbound Realm",
+          "trigger": "continuous",
+          "immuneToEffectCards": true
+        }
+      ],
+      "art": "cards/full/BW_0021.png",
+      "rarity": "legendary"
+    },
+    {
+      "id": "BCB-022",
+      "name": "MATTE, THE BOSS",
+      "kind": "creature",
+      "element": "Energia",
+      "department": "Criacao",
+      "cost": 2,
+      "atk": 2500,
+      "def": 2500,
+      "abilities": [
+        {
+          "name": "Tá feio isso aí, faz de novo.",
+          "trigger": "on_summon",
+          "optional": true,
+          "effect": {
+            "wipeOpponent": true,
+            "opponentDraws": 5,
+            "endTurn": true
+          }
+        }
+      ],
+      "art": "cards/full/BW_0022.png",
+      "rarity": "legendary"
+    },
+    {
+      "id": "BCB-023",
+      "name": "18 HORAS",
+      "kind": "effect_instant",
+      "element": "Mental",
+      "department": "Criacao",
+      "durationTurns": 6,
+      "abilities": [
+        {
+          "name": "Quando o relógio bate às seis...",
+          "trigger": "continuous",
+          "swapAtkDef": {
+            "exceptCardId": "BCB-020"
+          }
+        },
+        {
+          "name": "Já pode ir embora?",
+          "trigger": "continuous",
+          "aura": {
+            "scope": "all_creatures",
+            "department": "Criacao",
+            "exceptCardId": "BCB-020",
+            "atk": -200,
+            "def": -200
+          }
+        }
+      ],
+      "art": "cards/full/BW_0023.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-024",
+      "name": "KIT KAT",
+      "kind": "effect_instant",
+      "element": "Energia",
+      "department": "Criacao",
+      "abilities": [
+        {
+          "name": "Hmmm.. chocolatinho agora, ein?",
+          "trigger": "on_play",
+          "effect": {
+            "healOwner": 1000,
+            "healIfCardOnField": {
+              "cardId": "BCB-020",
+              "amount": 1500
+            }
+          }
+        }
+      ],
+      "art": "cards/full/BW_0024.png",
+      "rarity": "common"
+    },
+    {
+      "id": "BCB-025",
+      "name": "FREELA",
+      "kind": "effect_instant",
+      "element": "Mental",
+      "department": "Criacao",
+      "abilities": [
+        {
+          "name": "Uai, você de novo?",
+          "trigger": "on_play",
+          "effect": {
+            "reviveFromDead": {
+              "maxAtk": 2000
+            }
+          }
+        }
+      ],
+      "art": "cards/full/BW_0025.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-026",
+      "name": "GRI",
+      "kind": "creature",
+      "element": "Energia",
+      "department": "Criacao",
+      "cost": 0,
+      "atk": 1450,
+      "def": 1700,
+      "abilities": [
+        {
+          "name": "Toque de Midas",
+          "trigger": "on_summon",
+          "effect": {
+            "clearOpponentEffects": true
+          }
+        },
+        {
+          "name": "Tosse perpétua",
+          "trigger": "continuous",
+          "healOwnerEndOfTurn": 100
+        }
+      ],
+      "art": "cards/full/BW_0026.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-027",
+      "name": "MENDIGO",
+      "kind": "creature",
+      "element": "Mundana",
+      "department": "Externo",
+      "cost": 1,
+      "atk": 350,
+      "def": 350,
+      "abilities": [
+        {
+          "name": "Alá, o mendigo!",
+          "trigger": "on_summon",
+          "optional": true,
+          "choose": {
+            "scope": "opponent_creature",
+            "ignoreImmunity": true
+          },
+          "effect": {
+            "coverTarget": true
+          }
+        }
+      ],
+      "art": "cards/full/BW_0027.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-028",
+      "name": "CARNIÇA DO BANHEIRO",
+      "kind": "creature",
+      "element": "Mundana",
+      "department": "Externo",
+      "cost": 0,
+      "atk": 1000,
+      "def": 1500,
+      "abilities": [
+        {
+          "name": "Tá podre!",
+          "trigger": "continuous",
+          "hideOwnField": true
+        }
+      ],
+      "art": "cards/full/BW_0028.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-029",
+      "name": "PIT DE DUAS LINHAS",
+      "kind": "effect_instant",
+      "element": "Energia",
+      "department": "Criacao",
+      "abilities": [
+        {
+          "name": "PIT maligno",
+          "trigger": "on_play",
+          "optional": true,
+          "choose": {
+            "scope": "any_creature",
+            "department": "Criacao"
+          },
+          "effect": {
+            "atk": -500,
+            "def": -500,
+            "until": "leaves_field"
+          }
+        },
+        {
+          "name": "PIT nefasto",
+          "trigger": "on_play_auto",
+          "effect": {
+            "buffOwnDepartment": {
+              "department": "Atendimento",
+              "atk": 600,
+              "def": 600
+            }
+          }
+        }
+      ],
+      "art": "cards/full/BW_0029.png",
+      "rarity": "common"
+    },
+    {
+      "id": "BCB-030",
+      "name": "FÉRIAS",
+      "kind": "effect_instant",
+      "element": "Mental",
+      "department": "Criacao",
+      "abilities": [
+        {
+          "name": "Até!",
+          "trigger": "on_play",
+          "choose": {
+            "scope": "opponent_creature"
+          },
+          "effect": {
+            "vacation": 5
+          }
+        },
+        {
+          "name": "Férias conjuntas",
+          "trigger": "on_play_auto",
+          "vacationGroup": [
+            "BCB-020",
+            "BCB-022",
+            "BCB-017"
+          ]
+        }
+      ],
+      "art": "cards/full/BW_0030.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-031",
+      "name": "FILA DAS MARMITAS",
+      "kind": "effect_instant",
+      "element": "Energia",
+      "department": "Criacao",
+      "abilities": [
+        {
+          "name": "Espera a vez",
+          "trigger": "on_play",
+          "effect": {
+            "opponentSkipTurns": 2
+          }
+        }
+      ],
+      "art": "cards/full/BW_0031.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-032",
+      "name": "HAPPY ORO",
+      "kind": "effect_instant",
+      "element": "Mental",
+      "department": "Criacao",
+      "abilities": [
+        {
+          "name": "Bebida e comida grátis",
+          "trigger": "on_play",
+          "effect": {
+            "peaceRounds": 2,
+            "clearAllEffects": true
+          }
+        }
+      ],
+      "art": "cards/full/BW_0032.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-033",
+      "name": "PSD. BAGUNÇADO",
+      "kind": "effect_trap",
+      "element": "Energia",
+      "department": "Criacao",
+      "abilities": [
+        {
+          "name": "Layer 435",
+          "trigger": "trap",
+          "on": "enemy_attack_declared",
+          "condition": {
+            "attackerDepartment": "Criacao"
+          },
+          "effect": {
+            "negateAttack": true,
+            "attackerToDef": true
+          }
+        }
+      ],
+      "art": "cards/full/BW_0033.png",
+      "rarity": "common"
+    },
+    {
+      "id": "BCB-034",
+      "name": "OS MASCOTES",
+      "kind": "creature",
+      "element": "Energia",
+      "department": "Criacao",
+      "cost": 1,
+      "atk": 1700,
+      "def": 500,
+      "abilities": [
+        {
+          "name": "Bê e o Bolinho",
+          "trigger": "continuous",
+          "aura": {
+            "scope": "all_creatures",
+            "department": "Criacao",
+            "excludeSelf": true,
+            "atk": -200,
+            "def": -200,
+            "perStack": true
+          },
+          "stackEachOwnerTurn": true
+        }
+      ],
+      "art": "cards/full/BW_0034.png",
+      "rarity": "common"
+    },
+    {
+      "id": "BCB-035",
+      "name": "JADE, A AGOURA",
+      "kind": "creature",
+      "element": "Mental",
+      "department": "Criacao",
+      "cost": 0,
+      "atk": 1800,
+      "def": 1800,
+      "abilities": [
+        {
+          "name": "Já tava na sua pauta",
+          "trigger": "on_summon",
+          "condition": {
+            "cardNotOnField": "BCB-020"
+          },
+          "effect": {
+            "damageOpponentHalfAtk": true
+          }
+        }
+      ],
+      "art": "cards/full/BW_0035.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-036",
+      "name": "DANI, A MÍDIA",
+      "kind": "creature",
+      "element": "Energia",
+      "department": "Midia",
+      "cost": 1,
+      "atk": 1900,
+      "def": 2100,
+      "abilities": [
+        {
+          "name": "Rindo de nervoso",
+          "trigger": "on_victory",
+          "effect": {
+            "healOwnerPercent": 75
+          }
+        }
+      ],
+      "art": "cards/full/BW_0036.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-037",
+      "name": "KEMP, O FUGAZ",
+      "kind": "creature",
+      "element": "Energia",
+      "department": "Criacao",
+      "cost": 0,
+      "atk": 2000,
+      "def": 2000,
+      "abilities": [
+        {
+          "name": "E aí, pessoal?",
+          "trigger": "continuous",
+          "leavesAfterOpponentTurn": true
+        },
+        {
+          "name": "Hoje é Happy Oro?",
+          "trigger": "on_card_played",
+          "cardId": "BCB-032",
+          "effect": {
+            "returnFromDead": true
+          }
+        }
+      ],
+      "art": "cards/full/BW_0037.png",
+      "rarity": "common"
+    },
+    {
+      "id": "BCB-038",
+      "name": "BOLSONARO JIMIN DO BTS",
+      "kind": "entity",
+      "element": "Monstro",
+      "department": "Externo",
+      "cost": 0,
+      "atk": 300,
+      "def": 300,
+      "abilities": [
+        {
+          "name": "Maldito",
+          "trigger": "continuous",
+          "growsOnOwnerDamage": {
+            "atk": 100,
+            "def": 100
+          }
+        },
+        {
+          "name": "Bolsa de cocô",
+          "trigger": "on_summon",
+          "effect": {
+            "damageBoth": 900
+          }
+        }
+      ],
+      "art": "cards/full/BW_0038.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-039",
+      "name": "SORTEIO",
+      "kind": "effect_trap",
+      "element": "Energia",
+      "department": "Criacao",
+      "abilities": [
+        {
+          "name": "Um par",
+          "trigger": "trap",
+          "on": "enemy_attack_declared",
+          "effect": {
+            "negateAttack": true,
+            "destroyAttacker": true,
+            "destroyOneMore": true
+          }
+        }
+      ],
+      "art": "cards/full/BW_0039.png",
+      "rarity": "rare"
+    },
+    {
+      "id": "BCB-040",
+      "name": "ANDERSON, CEO",
+      "kind": "creature",
+      "element": "Energia",
+      "department": "Financeiro",
+      "cost": 2,
+      "atk": 2400,
+      "def": 3200,
+      "abilities": [
+        {
+          "name": "Cliente novo",
+          "trigger": "on_summon",
+          "effect": {
+            "healOwner": 2000
+          }
+        },
+        {
+          "name": "Um breve anúncio",
+          "trigger": "on_summon",
+          "effect": {
+            "lockAllOpponentCreatures": 1
+          }
+        }
+      ],
+      "art": "cards/full/BW_0040.png",
       "rarity": "legendary"
     }
   ]

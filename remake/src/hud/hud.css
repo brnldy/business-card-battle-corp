@@ -211,6 +211,15 @@
 .h-log__turn { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--h-term-line); font-size: var(--h-fs-cap); text-transform: uppercase; letter-spacing: 0.08em; color: var(--h-t3); }
 .h-log__line { display: flex; gap: 8px; color: var(--h-t2); } .h-log__line i { width: 6px; height: 6px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--h-t3); }
 .h-log__line.is-me i { background: var(--h-mdr); } .h-log__line.is-opp i { background: var(--h-stop); }
+.h-revive { max-height: 420px; width: 300px; grid-template-rows: auto 1fr auto; }
+.h-revive__list { gap: 0; padding-top: 4px; }
+.h-revive__opt { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 7px 4px; background: none; border: none; border-bottom: 1px dashed var(--h-term-line); color: var(--h-t1); font: inherit; text-align: left; cursor: pointer; transition: background var(--h-fast), color var(--h-fast); }
+.h-revive__opt:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
+.h-revive__name { font: 400 15px/1.15 var(--h-num); position: relative; }
+.h-revive__name::after { content: ''; position: absolute; left: -2px; right: 100%; top: 52%; height: 2px; background: var(--h-stop); transition: right 0.35s cubic-bezier(0.6, 0, 0.3, 1); }
+.h-revive__opt.is-struck .h-revive__name { color: var(--h-t3); } .h-revive__opt.is-struck .h-revive__name::after { right: -2px; }
+.h-revive__stats { font-size: var(--h-fs-cap); color: var(--h-t2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.h-revive__foot { margin: 0; padding: 8px 14px 10px; border-top: 1px solid var(--h-term-line); font-size: var(--h-fs-cap); color: var(--h-t3); }
 .h-log__line.t-damage { color: #ffb4a6; } .h-log__line.t-heal { color: var(--h-go); } .h-log__line.t-trapTriggered, .h-log__line.t-gameOver { color: var(--h-t1); }
 
 /* ───────── layout do HUD (1366×768 é a tela de referência; acima disso tudo escala) ───────── */
@@ -218,7 +227,7 @@
 /* entrando na sala de reunião pela porta do lobby: a mesa aparece primeiro, a interface chega depois */
 .h-hud { transition: opacity 0.6s ease; } .h-hud.is-entering { opacity: 0; transition: none; } /* some na hora; volta devagar */
 .h-hud > * { position: absolute; }
-.h-hud :is(button, .h-menu, .h-coach, .h-log) { pointer-events: auto; }
+.h-hud :is(button, .h-menu, .h-coach, .h-log, .h-revive) { pointer-events: auto; }
 .h-slot--opp { left: 16px; top: 60px; } /* desce o bastante para a etiqueta de dano/cura, que sobe ~45px acima da pasta, não sair da tela */
 .h-slot--me { left: 16px; bottom: 16px; }
 .h-slot--sheet { left: 16px; top: 50%; transform: translateY(-50%); max-height: calc(100% - 330px); display: flex; }

@@ -184,6 +184,13 @@ function gloss(id) {
 
 // ───────── menu de ação ─────────
 // props: { title, note, options: [{ key, icon, label, sub, keycap, tone }] }
+// Freela: lista no estilo do relatório com as cartas do Morto que podem voltar; a escolhida é riscada
+// props: { title, options: [{ key, label, stats }] }
+export function reviveList(p) {
+  return `<aside class="h-log h-revive" role="menu"><header class="h-log__head"><span>${esc(p.title)}</span>${iconButton({ act: 'cancel', icon: 'close', title: 'Cancelar (Esc)' })}</header>
+    <ol class="h-log__list h-revive__list">${p.options.map((o) => `<li><button class="h-revive__opt" data-k="${o.key}" role="menuitem"><span class="h-revive__name">${esc(o.label)}</span><span class="h-revive__stats">${esc(o.stats)}</span></button></li>`).join('')}</ol>
+    <p class="h-revive__foot">Clique no nome: a carta volta do Morto para a mesa.</p></aside>`;
+}
 export function actionMenu(p) {
   return `<div class="h-menu" role="menu">
     ${p.title ? `<header class="h-menu__head"><span class="h-menu__title">${esc(p.title)}</span>${p.note ? `<span class="h-menu__note">${esc(p.note)}</span>` : ''}</header>` : ''}
@@ -242,6 +249,7 @@ export function chip(c) {
     const seg = (icon, v, on, t) => `<span class="${cx('h-chip__seg', on && 'is-on', t && `is-${t}`)}">${ICON[icon]}${fmt(v)}${t === 'up' ? '<i>▲</i>' : t === 'down' ? '<i>▼</i>' : ''}</span>`;
     return `<div class="h-chip">${seg('atk', c.atk, c.mode === 'ATK', c.atkTone)}${seg('def', c.def, c.mode === 'DEF', c.defTone)}${c.locked ? `<span class="h-chip__flag">${ICON.lock}travada</span>` : ''}${c.multi ? `<span class="h-chip__flag" title="Pode atacar 2 vezes por turno">ataca 2×</span>` : ''}</div>`;
   }
+  if (c.kind === 'fog') return `<div class="h-chip h-chip--trap"><span class="h-chip__seg">? na fumaça</span></div>`;
   if (c.kind === 'trap') return `<div class="h-chip h-chip--trap"><span class="h-chip__seg">${ICON.trap}${c.mine ? 'sua armadilha' : 'armadilha'}</span></div>`;
   if (c.kind === 'duration') return `<div class="h-chip h-chip--note"><span class="h-chip__seg">${ICON.clock}${c.turns} turno${c.turns > 1 ? 's' : ''}</span></div>`;
   return `<div class="h-chip h-chip--pile"><span class="h-chip__seg">${ICON[c.icon]}${esc(c.label)} <b>${c.n}</b></span></div>`;

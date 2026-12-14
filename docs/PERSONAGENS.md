@@ -284,3 +284,6 @@ Números com fonte, por chave. As anotações completas da pesquisa estão nos c
   - McAtamney & Corlett 1993 (RULA).
   - HSE, posturas: https://www.hse.gov.uk/msd/uld/art/posture.htm
   - Das & Grady 1983.
+
+## Crachá no corpo feminino (14/12/2026)
+O busto do Formal Woman é mais saliente que o peito do Business Man: com a mesma medida, a metade de baixo do crachá entrava no corpo. Nas três mulheres (chanel, preso, longo) o crachá vem 10 cm para a frente e deita mais 0,15 rad (`createRival` em `remake/src/characters.js`).

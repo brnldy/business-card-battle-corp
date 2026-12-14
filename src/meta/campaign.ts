@@ -8,12 +8,17 @@ import { TEST_DECK_RULES } from '../engine/setup.ts';
 import { randomDeck } from '../sim/randomDeck.ts';
 
 type DeckMap = Record<string, number>;
-interface TierDef { from: number; to: number; name: string; ai: string; deck: 'pool' | 'market' | 'theme'; reward: number }
+/** `mistake`: [na 1ª batalha da faixa, na última]: a rival erra menos a cada batalha (sobrescreve o erro do perfil). */
+interface TierDef { from: number; to: number; name: string; ai: string; deck: 'pool' | 'weak' | 'market' | 'theme'; reward: number; mistake?: [number, number]; weakExtraFrom?: number }
 export const CAMPAIGN = data as unknown as {
   length: number; companies: string[]; tiers: TierDef[];
   boss: { name: string; ai: string; reward: number; deck: DeckMap | null };
   ai: Record<string, { mistake: number; weights: 'default' | 'sharp' }>;
   themeDecks: { name: string; cards: DeckMap }[];
+  /** cartas fracas (comuns, sem efeito forte): o deck da primeira faixa sai só delas */
+  weakPool: string[];
+  /** cartas médias que entram no deck fraco a partir da batalha `weakExtraFrom` */
+  weakExtra: string[];
 };
 /** Todas as rivais da campanha (as 29 sorteadas + o chefe). */
 export const ALL_RIVALS = [...CAMPAIGN.companies, CAMPAIGN.boss.name];
@@ -51,13 +56,28 @@ export function profileOf(key: string): AIProfile {
   return { mistake: a.mistake, weights: a.weights === 'sharp' ? SHARP_WEIGHTS : DEFAULT_WEIGHTS };
 }
 
-/** Deck sorteado só entre as cartas que o jogador tem (até 3 cópias): a faixa 1 joga com as mesmas armas que você. */
+/** Deck sorteado só entre as cartas de uma lista (até 3 cópias): as do jogador (modo "pool") ou as fracas da 1ª faixa ("weak"). */
 export function deckFromPool(r: { rng: number }, ids: string[]): string[] {
   const pool = ids.flatMap((id) => Array<string>(TEST_DECK_RULES.maxCopies).fill(id));
   if (pool.length < TEST_DECK_RULES.size) return randomDeck(r, TEST_DECK_RULES);
   const deck: string[] = [];
   while (deck.length < TEST_DECK_RULES.size) deck.push(pool.splice(Math.floor(random(r) * pool.length), 1)[0]);
   return deck;
+}
+/** Erro da rival numa batalha da faixa: vai do primeiro ao segundo valor de `mistake`, batalha a batalha. */
+export function tierProfile(t: TierDef, stage: number): AIProfile {
+  const p = profileOf(t.ai);
+  if (!t.mistake) return p;
+  const k = t.to > t.from ? Math.min(1, Math.max(0, (stage + 1 - t.from) / (t.to - t.from))) : 0;
+  return { ...p, mistake: t.mistake[0] + (t.mistake[1] - t.mistake[0]) * k };
+}
+/** Deck da rival numa faixa. */
+export function tierDeck(t: TierDef, r: { rng: number }, poolIds: string[], stage = t.from - 1): { deck: string[]; deckName: string | null } {
+  if (t.deck === 'weak') return { deck: deckFromPool(r, t.weakExtraFrom && stage + 1 >= t.weakExtraFrom ? [...CAMPAIGN.weakPool, ...CAMPAIGN.weakExtra] : CAMPAIGN.weakPool), deckName: null };
+  if (t.deck === 'pool') return { deck: deckFromPool(r, poolIds), deckName: null };
+  if (t.deck === 'market') return { deck: randomDeck(r, TEST_DECK_RULES), deckName: null };
+  const d = CAMPAIGN.themeDecks[Math.floor(random(r) * CAMPAIGN.themeDecks.length)];
+  return { deck: expandDeck(d.cards), deckName: d.name };
 }
 export const bossDeck = (): string[] => expandDeck(CAMPAIGN.boss.deck ?? CAMPAIGN.themeDecks[0].cards);
 
@@ -77,11 +97,8 @@ export function rivalPlan(c: CampaignState, poolIds: string[], seed: number): Ri
   const name = free ? c.order[Math.floor(random(r) * c.order.length)] : c.order[stage];
   if (boss) return { name, stage: stage + 1, total: CAMPAIGN.length, tier, tierName: 'Chefe final', boss, free, ai: profileOf(CAMPAIGN.boss.ai), deck: bossDeck(), deckName: null, reward: CAMPAIGN.boss.reward };
   const t = CAMPAIGN.tiers[tier];
-  let deck: string[], deckName: string | null = null;
-  if (t.deck === 'pool') deck = deckFromPool(r, poolIds);
-  else if (t.deck === 'market') deck = randomDeck(r, TEST_DECK_RULES);
-  else { const d = CAMPAIGN.themeDecks[Math.floor(random(r) * CAMPAIGN.themeDecks.length)]; deck = expandDeck(d.cards); deckName = d.name; }
-  return { name, stage: stage + 1, total: CAMPAIGN.length, tier, tierName: t.name, boss, free, ai: profileOf(t.ai), deck, deckName, reward: free ? 1 : t.reward };
+  const { deck, deckName } = tierDeck(t, r, poolIds, stage);
+  return { name, stage: stage + 1, total: CAMPAIGN.length, tier, tierName: t.name, boss, free, ai: free ? profileOf(t.ai) : tierProfile(t, stage), deck, deckName, reward: free ? 1 : t.reward };
 }
 
 /** Resultado de uma batalha da campanha: vitória avança uma casa; derrota e empate deixam na mesma. */

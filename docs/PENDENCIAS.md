@@ -112,3 +112,6 @@ Câmera **fixa**, como no Buckshot Roulette: a mesa é uma imagem renderizada (o
 ## H. Decisões de balanceamento em aberto (sem pressa)
 - [ ] **H2. 🔴 Sacrifício travando a partida (relatado em 21/11, depois de jogar).** Por várias rodadas não deu para invocar porque não havia criatura na mesa para sacrificar. Ideia do autor: **o custo passa a ser definido por uma faixa de ATQ/DEF**, e as cartas são rebalanceadas por essa régua. Detalhes e proposta em `docs/BALANCE.md` → "Régua de custo".
 - [ ] **H1.** Deixar mais fortes as cartas de custo 1–2 (Duda, Ralph, Chat GPT) e o Pão com Requeijão, ou enfraquecer Thays e Bruno. Melhor decidir depois que chegarem as cartas novas. Ver `docs/BALANCE.md`.
+
+## L. Na fila (pedido em 13/12/2026, depois das cartas novas e das animações delas)
+- [ ] **L1. Efeitos virados para baixo.** As cartas de efeito (mágicas) também poderão ser colocadas viradas para baixo na mesa para usar depois. A ideia é o rival ficar na dúvida se a carta é armadilha ou efeito guardado, como estratégia de blefe. A IA do rival também deve aprender a blefar assim.

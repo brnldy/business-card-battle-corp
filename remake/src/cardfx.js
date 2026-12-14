@@ -1,4 +1,4 @@
-// Animações próprias das cartas aprovadas pelo autor (26/11/2026): palma do Bruno, cruz do Paulo, celular do Lucas,
+// Animações próprias das cartas aprovadas pelo autor (26/11/2026; cartas novas em 13/12/2026, ver docs/CARTAS_NOVAS.md): palma do Bruno, cruz do Paulo, celular do Lucas,
 // bocarra da Tênia, carimbo da Thays, nuvem do Chat GPT, pilha morrendo e café com gosto de cigarro.
 // O Ar Condicionado no Talo não é objeto: congela e trinca a tela (frost.js).
 // São objetos 3D low poly, feitos de caixas, cilindros e esferas como o resto da sala, iluminados pela luminária
@@ -6,9 +6,13 @@
 // Quem chama é a linha do tempo de eventos do duelo (duel.js → play), que espera cada animação terminar.
 import * as THREE from 'three';
 import { tween, wait, ease, LAYER } from './gfx.js';
-import { mkCanvas, SERIF, UI as MONO } from './textures.js';
+import { mkCanvas, SERIF, UI as MONO, LAYOUT } from './textures.js';
 import { sfx } from './audio.js';
 import { settings } from './settings.js';
+import { model } from './assets.js';
+import { Font } from 'three/examples/jsm/loaders/FontLoader.js';
+import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js';
+import ORO_FONT from './oro-font.json'; // só as letras O e R da Poppins Bold (SIL OFL), geradas de assets-originais/fonts/Poppins-Bold.ttf
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const INK = '#14110c', RED = '#b3261e';
@@ -77,6 +81,42 @@ function drawLCD(g, W, H) {
   g.fillStyle = '#0c1a10'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#86ff9a'; g.shadowColor = '#86ff9a'; g.shadowBlur = 10; g.font = `700 ${Math.round(H * 0.78)}px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('16°', W / 2, H / 2 + 3);
 }
+// cartão de ponto amarelado (18 Horas)
+function drawTimecard(g, W, H) {
+  g.fillStyle = '#d8cfa8'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(20,17,12,0.55)'; g.lineWidth = 2; for (let y = 60; y < H; y += 26) { g.beginPath(); g.moveTo(10, y); g.lineTo(W - 10, y); g.stroke(); }
+  g.fillStyle = INK; g.font = `700 24px ${MONO}`; g.textAlign = 'center'; g.fillText('CARTÃO DE PONTO', W / 2, 38);
+  g.font = `400 16px ${MONO}`; g.textAlign = 'left'; ['08:02', '12:00', '13:07'].forEach((t, i) => g.fillText(t, 22, 80 + i * 26));
+  grime(g, W, H, 60, 7);
+}
+// embalagem do chocolate (Kit Kat) e o ingresso (Sorteio)
+function drawWrapper(g, W, H) {
+  g.fillStyle = '#8f1a14'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#efe6d2'; g.beginPath(); g.ellipse(W / 2, H / 2, W * 0.32, H * 0.34, -0.15, 0, 7); g.fill();
+  g.fillStyle = '#8f1a14'; g.font = `700 ${Math.round(H * 0.34)}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Kat Kit', W / 2, H / 2 + 2);
+  grime(g, W, H, 50, 11);
+}
+function drawTicket(g, W, H) {
+  g.fillStyle = '#e9e1c8'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = INK; g.setLineDash([6, 5]); g.lineWidth = 3; g.beginPath(); g.moveTo(W * 0.72, 6); g.lineTo(W * 0.72, H - 6); g.stroke(); g.setLineDash([]);
+  g.fillStyle = INK; g.font = `700 ${Math.round(H * 0.2)}px ${MONO}`; g.textAlign = 'center'; g.fillText('INGRESSO', W * 0.36, H * 0.42); g.font = `400 ${Math.round(H * 0.13)}px ${MONO}`; g.fillText('sessão das 18h', W * 0.36, H * 0.7);
+  g.save(); g.translate(W * 0.86, H / 2); g.rotate(-Math.PI / 2); g.font = `700 ${Math.round(H * 0.14)}px ${MONO}`; g.fillText('Nº 0016', 0, 6); g.restore();
+  grime(g, W, H, 40, 5);
+}
+// visor verde do micro-ondas
+function drawMicroLCD(g, W, H, text) {
+  g.fillStyle = '#071208'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#7dff8c'; g.shadowColor = '#7dff8c'; g.shadowBlur = 8; g.font = `700 ${Math.round(H * 0.7)}px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 2);
+}
+// capa do passaporte
+function drawPassport(g, W, H) {
+  g.fillStyle = '#1d2a3c'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#b89a52'; g.lineWidth = 4; g.beginPath(); g.arc(W / 2, H * 0.45, W * 0.2, 0, 7); g.stroke();
+  for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(W / 2, H * 0.45); g.lineTo(W / 2 + Math.cos(i * 0.785) * W * 0.2, H * 0.45 + Math.sin(i * 0.785) * W * 0.2); g.stroke(); }
+  g.fillStyle = '#b89a52'; g.font = `700 ${Math.round(H * 0.08)}px ${MONO}`; g.textAlign = 'center'; g.fillText('PASSAPORTE', W / 2, H * 0.16); g.fillText('FÉRIAS', W / 2, H * 0.82);
+  grime(g, W, H, 50, 13);
+}
+
 function canvasTex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 function makeTex(W, H, draw, ...args) { const { c, g } = mkCanvas(W, H); draw(g, W, H, ...args); return canvasTex(c); }
 
@@ -113,6 +153,30 @@ function phone(map) {
   return g;
 }
 
+// nuvem 3D low poly: um cacho de poliedros translúcidos (fumaça de verdade, nada de quadradinhos)
+function cloud(m, size = 0.2, n = 6) {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const r = size * (0.5 + Math.random() * 0.55), a = (i / n) * Math.PI * 2;
+    const o = part(new THREE.IcosahedronGeometry(r, 1), m, Math.cos(a) * size * 0.75, (Math.random() - 0.3) * size * 0.5, Math.sin(a) * size * 0.45);
+    o.castShadow = false; o.scale.y = 0.75; g.add(o);
+  }
+  const core = part(new THREE.IcosahedronGeometry(size * 0.85, 1), m, 0, size * 0.15, 0); core.castShadow = false; g.add(core);
+  return g;
+}
+const smokeMat = (color, opacity) => new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.12, flatShading: true, transparent: true, opacity, depthWrite: false });
+// mosca: corpo escuro, olhos vermelhos e duas asas que batem
+function fly() {
+  const g = new THREE.Group(), body = mat(0x0c0d0a, { emissiveIntensity: 0 });
+  const b = S(0.022, body, 0, 0, 0, 6, 4); b.scale.set(1.5, 1, 1); g.add(b);
+  g.add(S(0.014, body, 0.03, 0.004, 0, 5, 4), S(0.007, glow(0x8a1a10, 0.6), 0.04, 0.01, 0.008, 4, 3), S(0.007, glow(0x8a1a10, 0.6), 0.04, 0.01, -0.008, 4, 3));
+  const wm = new THREE.MeshBasicMaterial({ color: 0xc9d2c0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+  const wing = (sg) => { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 0.024), wm); w.geometry.translate(0, 0.012, 0); w.rotation.x = -Math.PI / 2; const pv = new THREE.Group(); pv.position.set(-0.004, 0.018, 0); pv.add(w); pv.scale.z = sg; return pv; };
+  const L = wing(1), R = wing(-1); g.add(L, R); g.userData.wings = [L, R];
+  g.traverse((c) => { c.castShadow = false; });
+  return g;
+}
+
 export class CardFX {
   constructor(duel) {
     this.d = duel; this.group = new THREE.Group(); duel.R.scene.add(this.group);
@@ -125,7 +189,7 @@ export class CardFX {
     o.traverse((c) => { if (c.isMesh) { c.geometry.dispose(); (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose()); } if (c.isLight) c.dispose?.(); });
   }
   /** limpa tudo (fim de partida, sair do duelo) */
-  clear() { for (const o of [...this.live]) this.kill(o); }
+  clear() { for (const o of [...this.live]) this.kill(o); this.fogs?.clear(); this.cakeObj = null; }
   pop(o, ms = 280, to = K) { return tween(D(ms), (k) => o.scale.setScalar(Math.max(0.001, to * k)), ease.back); }
   vanish(o, ms = 240) { const s0 = o.scale.x; return tween(D(ms), (k) => o.scale.setScalar(Math.max(0.001, s0 * (1 - k))), ease.in).then(() => this.kill(o)); }
   /** onda de choque: um anel deitado que abre e some */
@@ -274,5 +338,321 @@ export class CardFX {
     this.vanish(g, 200);
     await wait(D(Math.max(0, hold - 300)));
     return mark;
+  }
+
+  // ───────── cartas novas (13/12/2026) ─────────
+
+  /** MATTE · Tá feio isso aí, faz de novo: um dedo aponta do alto e um raio varre a fileira do rival */
+  async fingerBeam(side) {
+    const row = side === 0 ? LAYOUT.myCr : LAYOUT.oppCr, z = row[0].z;
+    const h = this.add(hand(), V(-2.2, 2.3, z)); h.rotation.set(0, 0, Math.PI); // dedos para baixo
+    const beamM = glow(0xfff4cf, 2.2), beam = part(new THREE.CylinderGeometry(0.07, 0.035, 2.1, 6), beamM, 0, 1.25, 0); // a mão está de cabeça para baixo: +y local aponta para a mesa
+    beam.castShadow = false; beam.visible = false; h.add(beam);
+    const light = new THREE.PointLight(0xfff1c4, 0, 4, 1.5); light.position.set(0, 2.1, 0); h.add(light);
+    await this.pop(h, 300, 1.4);
+    sfx('zap'); this.d.pulse('uFlash', 0.4, 300, [1, 0.97, 0.85]); beam.visible = true;
+    await tween(D(900), (k) => {
+      h.position.x = lerp(-2.2, 2.2, k); light.intensity = 6;
+      if (Math.random() < 0.5) this.d.sparks(V(h.position.x, 0.06, z), 4);
+      if (Math.random() < 0.3) this.d.puff(V(h.position.x, 0.08, z), 3, [0.92, 0.9, 0.82]); // papel picado
+    }, ease.inOut);
+    this.d.bump(0.35); this.d.lampKick(1);
+    beam.visible = false; light.intensity = 0;
+    await this.vanish(h, 240);
+  }
+
+  /** 18 HORAS · Quando o relógio bate às seis: a luz fica de fim de tarde e o cartão de ponto leva o carimbo 18:00 */
+  async timecard() {
+    this.d.pulse('uTintWarm', 0.9, 1800);
+    const m = new THREE.MeshLambertMaterial({ map: this.tex('timecard', 256, 360, drawTimecard), flatShading: true });
+    const card = this.add(part(new THREE.BoxGeometry(0.26, 0.005, 0.36), m), V(0, 0.06, 0)); card.rotation.y = 0.12;
+    await this.pop(card, 260);
+    await this.stamp(V(0, 0.06, 0.05), 'SAÍDA', '18:00', { hold: 900 });
+    await this.vanish(card, 260);
+  }
+
+  /** KIT KAT · a barra se parte sobre a pasta de CAIXA e solta farelos */
+  async chocolate(side) {
+    const at = side === 0 ? V(0, 0.55, 1.6) : V(0, 0.7, -1.6);
+    const wrap = this.tex('kitkat', 256, 128, drawWrapper), choc = mat(0x4a2814), wm = new THREE.MeshLambertMaterial({ map: wrap, flatShading: true });
+    const half = (sg) => { const g = new THREE.Group(); g.add(B(0.2, 0.05, 0.14, choc, 0.1 * sg, 0, 0)); for (let i = 0; i < 2; i++) g.add(B(0.08, 0.03, 0.12, choc, (0.05 + i * 0.1) * sg, 0.035, 0)); g.add(part(new THREE.BoxGeometry(0.1, 0.06, 0.15), wm, 0.15 * sg, 0, 0)); return g; };
+    const L = half(-1), R = half(1), g = new THREE.Group(); g.add(L, R); g.rotation.x = 0.5;
+    this.add(g, at); await this.pop(g, 280);
+    await wait(D(250));
+    sfx('crack'); this.d.bump(0.1);
+    const P = this.d.particles;
+    for (let i = 0; i < 26; i++) P.emit({ x: at.x + (Math.random() - 0.5) * 0.1, y: at.y, z: at.z, vx: (Math.random() - 0.5) * 1.2, vy: Math.random() * 1.2, vz: (Math.random() - 0.5) * 0.6, r: 0.35, g: 0.2, b: 0.1, size: 0.025, life: 0.8 + Math.random() * 0.5, grav: 6, drag: 0.6, floor: 0.02 });
+    await tween(D(380), (k) => { L.position.x = -0.08 * k; R.position.x = 0.08 * k; L.rotation.z = 0.5 * k; R.rotation.z = -0.5 * k; }, ease.out);
+    await wait(D(300));
+    await this.vanish(g, 240);
+  }
+
+  /** FREELA · Uai, você de novo?: uma porta se abre em pé sobre o Morto e sai luz pela fresta */
+  async door(side) {
+    const d0 = side === 0 ? LAYOUT.myDead : LAYOUT.oppDead, base = V(d0.x, 0.02, d0.z);
+    const frameM = mat(0x3b3228), doorM = mat(0x6d5a43), g = new THREE.Group();
+    g.add(B(0.04, 0.62, 0.05, frameM, -0.18, 0.31, 0), B(0.04, 0.62, 0.05, frameM, 0.18, 0.31, 0), B(0.4, 0.04, 0.05, frameM, 0, 0.62, 0));
+    const lightM = glow(0xfff6dc, 2.4), slab = B(0.32, 0.58, 0.01, lightM, 0, 0.3, -0.005); slab.castShadow = false; g.add(slab);
+    const pivot = new THREE.Group(); pivot.position.set(-0.16, 0, 0.012); g.add(pivot);
+    const leaf = B(0.32, 0.58, 0.025, doorM, 0.16, 0.3, 0); pivot.add(leaf); pivot.add(S(0.014, mat(0xb89a52), 0.28, 0.3, 0.02));
+    const light = new THREE.PointLight(0xfff0cc, 0, 3, 1.4); light.position.set(0, 0.3, 0.3); g.add(light);
+    g.rotation.y = side === 0 ? 0 : Math.PI;
+    this.add(g, base); await this.pop(g, 320, 1.6);
+    sfx('door');
+    await tween(D(620), (k) => { pivot.rotation.y = -1.9 * k; light.intensity = 5 * k; }, ease.out);
+    this.d.sparkle(base.clone().add(V(0, 0.5, 0)), [1, 0.95, 0.8], 24);
+    // fecha e some sem segurar a linha do tempo (a carta já sai andando para a mesa)
+    (async () => { await wait(D(900)); await tween(D(300), (k) => { pivot.rotation.y = -1.9 * (1 - k); light.intensity = 5 * (1 - k); }, ease.in); await this.vanish(g, 220); })();
+  }
+
+  /** FÉRIAS · Passaporte carimbado: o passaporte cai sobre a carta e leva o carimbo SAÍDA */
+  async passport(p) {
+    const m = new THREE.MeshLambertMaterial({ map: this.tex('passport', 200, 280, drawPassport), flatShading: true });
+    const g = this.add(part(new THREE.BoxGeometry(0.2, 0.03, 0.28), m), p.clone().add(V(0, 0.9, 0)));
+    await tween(D(360), (k) => { g.scale.setScalar(K * Math.max(0.001, k)); g.position.y = p.y + lerp(0.9, 0.08, k); g.rotation.y = (1 - k) * 2; }, ease.in);
+    sfx('place'); this.d.bump(0.08);
+    await this.stamp(p.clone().add(V(0, 0.06, 0)), 'FÉRIAS', 'SAÍDA', { hold: 600 });
+    await tween(D(320), (k) => { g.position.y = p.y + 0.08 + 1.2 * k; g.position.x = p.x + 0.8 * k; g.rotation.z = -k; }, ease.in);
+    this.kill(g);
+  }
+
+  /** FILA DAS MARMITAS · micro-ondas ocupado no lado do rival, girando com a contagem no visor */
+  async microwave(side) {
+    const at = side === 0 ? V(-0.4, 0.02, 0.95) : V(0.4, 0.02, -0.95);
+    const g = new THREE.Group(), body = mat(0x6e6a5c, { emissiveIntensity: 0 }), dark = mat(0x0e100d, { emissiveIntensity: 0 });
+    g.add(B(0.5, 0.3, 0.34, body, 0, 0.15, 0), B(0.32, 0.22, 0.01, dark, -0.06, 0.15, 0.171), B(0.1, 0.22, 0.012, mat(0x4a473d, { emissiveIntensity: 0 }), 0.19, 0.15, 0.172), B(0.15, 0.08, 0.2, mat(0x3a2a18, { emissiveIntensity: 0 }), -0.12, 0.31, 0.02));
+    const lcd = screen(0.08, 0.035, this.tex('mwave2', 128, 56, drawMicroLCD, '2:00'), 0.19, 0.22, 0.18); g.add(lcd);
+    const inside = new THREE.PointLight(0xffe2a0, 0, 1.2, 1.6); inside.position.set(-0.06, 0.15, 0.1); g.add(inside);
+    const plate = C(0.1, 0.1, 0.01, 8, glow(0xf5d68a, 0.6), -0.06, 0.06, 0.02); g.add(plate);
+    const box = B(0.08, 0.06, 0.06, mat(0x8a6a3a), -0.06, 0.1, 0.02); g.add(box); // a marmita girando lá dentro
+    g.rotation.y = side === 0 ? Math.PI : 0;
+    this.add(g, at); await this.pop(g, 300, 1.8);
+    sfx('acBeep');
+    const t2 = this.tex('mwave2', 128, 56, drawMicroLCD, '2:00'), t1 = this.tex('mwave1', 128, 56, drawMicroLCD, '1:00'), t0 = this.tex('mwave0', 128, 56, drawMicroLCD, 'ESPERA');
+    await tween(D(1500), (k) => { box.rotation.y = k * 9; plate.rotation.y = k * 9; inside.intensity = 1.5 + Math.sin(k * 40) * 0.3; lcd.material.map = k < 0.4 ? t2 : k < 0.8 ? t1 : t0; }, ease.lin);
+    sfx('acBeep'); await wait(D(140)); sfx('acBeep');
+    await this.vanish(g, 260);
+  }
+
+  /** HAPPY ORO · bolo amaldiçoado no centro: serpentinas giram, as mágicas e armadilhas viram confete sujo; o bolo fica na mesa nas rodadas de paz */
+  async cake() {
+    if (this.cakeObj) { this.kill(this.cakeObj); this.cakeObj = null; }
+    const g = new THREE.Group(), cream = mat(0x8e8068, { emissiveIntensity: 0 }), sponge = mat(0x5a3a22, { emissiveIntensity: 0 }), dark = mat(0x1a100c, { emissiveIntensity: 0 }), mold = mat(0x4f6a2a, { emissiveIntensity: 0.1 }), plate = mat(0x8e8a80, { emissiveIntensity: 0 });
+    g.add(C(0.36, 0.34, 0.025, 12, plate, 0, 0.012, 0));                                        // prato lascado
+    g.add(C(0.26, 0.28, 0.13, 10, sponge, 0, 0.09, 0), C(0.27, 0.27, 0.035, 10, cream, 0, 0.17, 0)); // andar de baixo
+    g.add(C(0.18, 0.19, 0.11, 10, sponge, 0, 0.24, 0), C(0.19, 0.19, 0.03, 10, cream, 0, 0.31, 0));  // andar de cima
+    for (let i = 0; i < 10; i++) { const a = i * 0.628; g.add(B(0.035, 0.05 + (i % 3) * 0.02, 0.02, cream, Math.cos(a) * 0.268, 0.14, Math.sin(a) * 0.268).rotateY(-a)); } // cobertura escorrendo
+    for (let i = 0; i < 5; i++) { const a = i * 1.3 + 0.4; g.add(S(0.028, mold, Math.cos(a) * 0.2, 0.19, Math.sin(a) * 0.2, 5, 3)); } // mofo
+    for (let i = 0; i < 7; i++) { const a = i * 0.9; g.add(part(new THREE.ConeGeometry(0.03, 0.08, 4), dark, Math.cos(a) * 0.13, 0.35, Math.sin(a) * 0.13)); } // espinhos de chocolate
+    g.add(C(0.016, 0.016, 0.16, 6, mat(0xd8d0c0), 0, 0.41, 0));                                 // vela
+    const flame = S(0.03, glow(0xffb040, 1.6), 0, 0.51, 0, 5, 4); flame.scale.y = 1.5; g.add(flame);
+    const light = new THREE.PointLight(0xffb060, 0, 1.4, 2); light.position.set(0, 0.6, 0.1); g.add(light);
+    const rings = [0.45, 0.58].map((r, i) => { const t = part(new THREE.TorusGeometry(r, 0.01, 3, 24), glow(i ? 0xb3261e : 0xb9a978, 0.4), 0, 0.3 + i * 0.1, 0); t.rotation.x = Math.PI / 2 - 0.3; t.castShadow = false; g.add(t); return t; });
+    g.userData = { flame, light, rings };
+    this.add(g, V(0, 0.02, 0)); await this.pop(g, 420, 2.4);
+    sfx('choir'); this.d.pulse('uTintWarm', 0.5, 1400);
+    await tween(D(1300), (k) => { rings.forEach((t, i) => { t.rotation.z = k * (i ? -6 : 6); }); light.intensity = 0.7 + Math.sin(k * 30) * 0.2; flame.scale.x = 1 + Math.sin(k * 40) * 0.2; }, ease.lin);
+    const P = this.d.particles;
+    for (let i = 0; i < 70; i++) { const c = [[0.7, 0.62, 0.45], [0.55, 0.18, 0.14], [0.4, 0.42, 0.36]][i % 3]; P.emit({ x: 0, y: 0.9, z: 0, vx: (Math.random() - 0.5) * 4, vy: 1.5 + Math.random() * 2, vz: (Math.random() - 0.5) * 3, r: c[0], g: c[1], b: c[2], size: 0.03, life: 1.2 + Math.random() * 0.6, grav: 5, drag: 0.8, floor: 0.02 }); }
+    sfx('clap'); this.d.bump(0.15);
+    await wait(D(500));
+    // fica num canto da mesa enquanto durar a paz (some sozinho em tick quando acabar)
+    rings.forEach((t) => { t.visible = false; });
+    const from = g.position.clone(), to = V(-2.45, 0.02, 0.1), s0 = g.scale.x;
+    await tween(D(600), (k) => { g.position.lerpVectors(from, to, k); g.position.y += Math.sin(k * Math.PI) * 0.3; g.scale.setScalar(lerp(s0, 1.45, k)); }, ease.inOut);
+    this.cakeObj = g;
+  }
+
+  /** PSD. BAGUNÇADO · o cursor com a ampulheta girando trava quem atacou */
+  async hourglass(p) {
+    const g = new THREE.Group(), white = mat(0xf0ece0), ink = mat(0x14110c);
+    const arrow = new THREE.Group(); arrow.add(part(new THREE.ConeGeometry(0.07, 0.16, 3), white, 0, 0, 0), B(0.03, 0.1, 0.02, white, 0.02, -0.1, 0)); arrow.rotation.z = 0.5; arrow.position.set(-0.14, 0.06, 0); g.add(arrow);
+    const sand = mat(0xd9b46a), glass = new THREE.Group();
+    glass.add(part(new THREE.ConeGeometry(0.07, 0.1, 6), sand, 0, 0.05, 0), part(new THREE.ConeGeometry(0.07, 0.1, 6), sand, 0, -0.05, 0), B(0.16, 0.015, 0.16, ink, 0, 0.105, 0), B(0.16, 0.015, 0.16, ink, 0, -0.105, 0));
+    glass.children[1].rotation.z = Math.PI; g.add(glass);
+    this.add(g, p.clone().add(V(0, 0.6, 0))); await this.pop(g, 240);
+    sfx('glitch'); this.d.pulse('uGlitch', 0.5, 600);
+    await tween(D(1000), (k) => { glass.rotation.z = Math.floor(k * 4) * Math.PI + Math.min(1, (k * 4) % 1 * 2) * Math.PI; }, ease.lin);
+    await this.vanish(g, 220);
+  }
+
+  /** DANI · Rindo de nervoso: um gráfico de barras com seta para cima cresce sobre a carta */
+  async chart(p) {
+    const g = new THREE.Group(), barM = glow(0x5fc26a, 1.3), base = B(0.5, 0.02, 0.16, mat(0x2a2a26), 0, 0, 0);
+    g.add(base);
+    const bars = [0.12, 0.2, 0.3, 0.46].map((h, i) => { const b = B(0.08, 1, 0.08, barM, -0.18 + i * 0.12, 0, 0); b.geometry.translate(0, 0.5, 0); b.scale.y = 0.001; g.add(b); return [b, h]; });
+    const arrow = new THREE.Group(); arrow.add(B(0.03, 0.3, 0.03, glow(0x9dffa0, 1.2), 0, 0.15, 0), part(new THREE.ConeGeometry(0.06, 0.1, 4), glow(0x9dffa0, 1.2), 0, 0.33, 0)); arrow.rotation.z = -0.75; arrow.position.set(-0.16, 0.16, 0.08); arrow.scale.setScalar(0.001); g.add(arrow);
+    this.add(g, p.clone().add(V(0, 0.4, 0.1))); g.rotation.x = 0.3; await this.pop(g, 260);
+    sfx('register');
+    await tween(D(800), (k) => bars.forEach(([b, h], i) => { b.scale.y = Math.max(0.001, h * Math.min(1, Math.max(0, k * 1.6 - i * 0.2))); }), ease.out);
+    await tween(D(260), (k) => arrow.scale.setScalar(Math.max(0.001, 1.5 * k)), ease.back);
+    this.d.sparkle(g.position.clone().add(V(0, 0.4, 0)), [0.6, 1, 0.6], 22);
+    await wait(D(700));
+    await this.vanish(g, 260);
+  }
+
+  /** KEMP · E aí, pessoal?: um drone desce, prende a carta num laser vermelho e a leva até o Morto */
+  async drone(card, side) {
+    const g = new THREE.Group(), m = model('drone');
+    const box = new THREE.Box3().setFromObject(m), size = box.getSize(V(0, 0, 0)), ctr = box.getCenter(V(0, 0, 0));
+    m.position.sub(ctr); const sc = 0.95 / Math.max(size.x, size.z, 0.001); g.add(m); g.scale.setScalar(sc);
+    const rotors = []; m.traverse((o) => { if (/^Rotor/.test(o.name)) rotors.push(o); });
+    // laser: feixe vermelho vivo do drone até a carta, com uma luz vermelha que tinge a carta
+    const beamM = new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.09, 1, 8, 1, true), beamM); beam.geometry.translate(0, -0.5, 0); beam.castShadow = false;
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.02, 1, 6, 1, true), beamM); core.geometry.translate(0, -0.5, 0);
+    const beamG = new THREE.Group(); beamG.add(beam, core); this.group.add(beamG); this.live.add(beamG);
+    const red = new THREE.PointLight(0xff2a1a, 0, 1.6, 1.6); this.group.add(red); this.live.add(red);
+    const p = card.group.position.clone(), d0 = side === 0 ? LAYOUT.myDead : LAYOUT.oppDead;
+    this.group.add(g); this.live.add(g);
+    const spin = () => rotors.forEach((r, i) => { r.rotation.y += 0.9 + i * 0.07; });
+    const aim = () => { // feixe do fundo do drone até o centro da carta
+      const top = g.position.clone().add(V(0, -0.12, 0)), bot = card.group.position.clone().add(V(0, 0.02, 0));
+      beamG.position.copy(top); beamG.scale.set(1, Math.max(0.01, top.y - bot.y), 1);
+      beamG.position.x = top.x; beamG.position.z = top.z; red.position.copy(bot).add(V(0, 0.12, 0));
+    };
+    const col = card.glow?.material?.uniforms?.uColor?.value, col0 = col?.clone();
+    sfx('whoosh');
+    await tween(D(700), (k) => { g.position.set(p.x + (1 - k) * 0.8, p.y + lerp(2.2, 1.05, k), p.z + 0.15); g.rotation.z = (1 - k) * 0.3; spin(); }, ease.out);
+    // trava a carta no laser
+    sfx('zap'); if (col) col.setHex(0xff2a1a); card.glowT = 1;
+    await tween(D(260), (k) => { beamM.opacity = 0.75 * k; red.intensity = 4 * k; aim(); spin(); }, ease.out);
+    this.d.sparks(card.group.position.clone(), 12);
+    // a carta sobe presa no feixe, tremendo
+    await tween(D(600), (k) => { card.offset.set(Math.sin(k * 40) * 0.01, 0.45 * k, 0); aim(); spin(); }, ease.inOut);
+    // voa até o Morto com a carta pendurada no laser
+    const g0 = g.position.clone();
+    await tween(D(900), (k) => {
+      const x = lerp(p.x, d0.x, k), z = lerp(p.z, d0.z, k), hop = Math.sin(k * Math.PI) * 0.3;
+      g.position.set(lerp(g0.x, d0.x, k), g0.y + hop, lerp(g0.z, d0.z, k)); g.rotation.z = -Math.sin(k * Math.PI) * 0.25 * Math.sign(d0.x - p.x);
+      card.offset.set(x - p.x, 0.45 + hop, z - p.z); aim(); spin();
+    }, ease.inOut);
+    // solta a carta no Morto
+    await tween(D(320), (k) => { card.offset.y = 0.45 * (1 - k); aim(); spin(); }, ease.in);
+    sfx('place'); this.d.puff(card.group.position.clone(), 10, [0.8, 0.3, 0.25]);
+    card.pos?.add(card.offset); card.offset.set(0, 0, 0); card.glowT = 0; if (col && col0) setTimeout(() => col.copy(col0), D(300));
+    await tween(D(200), (k) => { beamM.opacity = 0.75 * (1 - k); red.intensity = 4 * (1 - k); spin(); });
+    this.kill(beamG); this.kill(red);
+    (async () => { const a = g.position.clone(); await tween(D(500), (k) => { g.position.set(a.x + 0.8 * k, a.y + 1.4 * k, a.z - 0.5 * k); spin(); }, ease.in); this.kill(g); })();
+  }
+
+  /** BOLSONARO JIMIN · Bolsa de cocô: uma onda de nuvens verdes sai da carta e atinge as duas pastas de CAIXA */
+  async burp(p) {
+    const m = new THREE.MeshBasicMaterial({ color: 0x4f7a16, transparent: true, depthWrite: false, toneMapped: false });
+    const r = this.add(part(new THREE.TorusGeometry(0.25, 0.08, 4, 12), m), p.clone().add(V(0, 0.12, 0))); r.rotation.x = Math.PI / 2; r.castShadow = false;
+    sfx('chomp'); this.d.bump(0.45); this.d.lampKick(1.4); this.d.pulse('uAberr', 0.012, 700);
+    tween(D(700), (k) => { r.scale.setScalar(0.3 + k * 6); m.opacity = 0.85 * (1 - k); }, ease.out).then(() => this.kill(r));
+    const sm = smokeMat(0x5a8a1c, 0.7), clouds = [];
+    for (const c of [LAYOUT.myCaixa, LAYOUT.oppCaixa]) for (let i = 0; i < 5; i++) {
+      const o = cloud(sm, 0.1 + Math.random() * 0.06, 5); this.group.add(o); this.live.add(o);
+      clouds.push({ o, from: p.clone().add(V((Math.random() - 0.5) * 0.3, 0.2, 0)), to: V(c.x + (Math.random() - 0.5) * 0.4, 0.2 + Math.random() * 0.2, c.z + (Math.random() - 0.5) * 0.3), delay: i * 0.08, spin: (Math.random() - 0.5) * 3 });
+    }
+    await tween(D(1100), (k) => clouds.forEach((c) => {
+      const t = Math.min(1, Math.max(0, (k - c.delay) / (1 - c.delay))), e = 1 - (1 - t) ** 2;
+      c.o.position.lerpVectors(c.from, c.to, e); c.o.position.y += Math.sin(t * Math.PI) * 0.25; c.o.scale.setScalar(0.4 + t * 1.6); c.o.rotation.y = t * c.spin;
+    }), ease.lin);
+    sfx('impact'); this.d.bump(0.3);
+    await tween(D(700), (k) => { sm.opacity = 0.7 * (1 - k); clouds.forEach((c) => { c.o.scale.setScalar(2 + k * 0.8); c.o.position.y += 0.002; }); }, ease.out);
+    clouds.forEach((c) => this.kill(c.o));
+  }
+
+  /** CARNIÇA (quando entra): um estouro de nuvens verdes sobre a carta */
+  async cloudBurst(p) {
+    sfx('glitch');
+    const sm = smokeMat(0x5a7a2a, 0.65), list = [];
+    for (let i = 0; i < 6; i++) { const o = cloud(sm, 0.09 + Math.random() * 0.05, 5); const a = (i / 6) * Math.PI * 2; o.position.copy(p).add(V(0, 0.15, 0)); this.group.add(o); this.live.add(o); list.push({ o, dx: Math.cos(a) * 0.5, dz: Math.sin(a) * 0.35 }); }
+    await tween(D(800), (k) => list.forEach(({ o, dx, dz }) => { o.position.set(p.x + dx * k, p.y + 0.15 + k * 0.2, p.z + dz * k); o.scale.setScalar(0.3 + k * 1.3); }), ease.out);
+    await tween(D(400), (k) => { sm.opacity = 0.65 * (1 - k); });
+    list.forEach(({ o }) => this.kill(o));
+  }
+
+  /**
+   * Efeitos que ficam na mesa enquanto a regra vale (chamado a cada quadro pelo duelo):
+   * nuvem verde com moscas sobre a fileira de quem tem a Carniça, e o bolo do Happy Oro durante a paz.
+   */
+  tick(dt, t, { fogSides, peace }) {
+    this.fogs ??= new Map();
+    for (const side of [0, 1]) {
+      let f = this.fogs.get(side);
+      if (fogSides.has(side) && !f) { f = this.makeFog(side); this.fogs.set(side, f); }
+      if (!f) continue;
+      const want = fogSides.has(side) ? 1 : 0;
+      f.k += (want - f.k) * Math.min(1, dt * 1.5);
+      f.m.opacity = f.op * f.k;
+      f.clouds.forEach((c, i) => { c.position.y = c.userData.y + Math.sin(t * 0.6 + i) * 0.04; c.position.x += c.userData.vx * dt; if (c.position.x > 2.3) c.position.x = -2.3; if (c.position.x < -2.3) c.position.x = 2.3; c.rotation.y += dt * 0.12 * (i % 2 ? 1 : -1); c.scale.setScalar(c.userData.s * (1 + Math.sin(t * 0.8 + i * 1.7) * 0.08)); });
+      f.flies.forEach((fl, i) => {
+        const u = fl.userData, a = t * u.sp + u.ph;
+        const x = u.cx + Math.sin(a) * u.rx + Math.sin(a * 2.3) * 0.1, z = f.z + Math.cos(a * 1.3) * u.rz, y = u.y + Math.sin(a * 3.1) * 0.08;
+        const dx = x - fl.position.x, dz = z - fl.position.z;
+        fl.position.set(x, y, z); if (dx || dz) fl.rotation.y = Math.atan2(-dz, dx);
+        const flap = Math.sin(t * 60 + i) * 0.9; fl.userData.wings[0].rotation.x = flap; fl.userData.wings[1].rotation.x = -flap;
+        fl.visible = f.k > 0.3;
+      });
+      if (!want && f.k < 0.02) { this.kill(f.g); this.fogs.delete(side); }
+    }
+    if (this.cakeObj) {
+      const { flame, light } = this.cakeObj.userData;
+      flame.scale.x = 1 + Math.sin(t * 25) * 0.15; light.intensity = 0.6 + Math.sin(t * 13) * 0.15;
+      if (!peace) { const g = this.cakeObj; this.cakeObj = null; this.vanish(g, 400); }
+    }
+  }
+  makeFog(side) {
+    const z = side === 0 ? LAYOUT.myCr[0].z : LAYOUT.oppCr[0].z, mine = side === 0;
+    const op = mine ? 0.22 : 0.34, m = smokeMat(0x4c5e2c, 0), g = new THREE.Group(), clouds = [], flies = [];
+    // duas camadas de nuvens grandes e sobrepostas: uma baixa, rente às cartas, e outra mais alta
+    for (let i = 0; i < 16; i++) {
+      const hi = i % 2, s = 1 + Math.random() * 0.6, c = cloud(m, hi ? 0.24 : 0.2, 7);
+      c.position.set(-2.1 + (i >> 1) * 0.6 + (Math.random() - 0.5) * 0.25 + hi * 0.3, 0, z + (Math.random() - 0.5) * 0.45);
+      c.userData = { y: (mine ? 0.06 : 0.1) + hi * 0.16 + Math.random() * 0.06, s, vx: (Math.random() - 0.5) * 0.06 }; c.scale.setScalar(s); g.add(c); clouds.push(c);
+    }
+    for (let i = 0; i < 10; i++) {
+      const f = fly(); f.scale.setScalar(3);
+      f.userData = { ...f.userData, cx: -1.6 + Math.random() * 3.2, rx: 0.2 + Math.random() * 0.4, rz: 0.15 + Math.random() * 0.2, y: 0.3 + Math.random() * 0.2, sp: 1.2 + Math.random() * 1.6, ph: Math.random() * 7 };
+      g.add(f); flies.push(f);
+    }
+    this.group.add(g); this.live.add(g);
+    return { g, m, op, z, clouds, flies, k: 0 };
+  }
+
+  /** SORTEIO · Um par: dois ingressos voam até as cartas sorteadas e se rasgam ao meio */
+  async tickets(from, targets) {
+    const map = this.tex('ticket', 256, 120, drawTicket);
+    await Promise.all(targets.slice(0, 2).map(async (to, i) => {
+      const half = (u0) => { const geo = new THREE.PlaneGeometry(0.15, 0.14); const uv = geo.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setX(j, u0 + uv.getX(j) * 0.5); const o = part(geo, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, toneMapped: false }), u0 ? 0.075 : -0.075, 0, 0); o.castShadow = false; return o; };
+      const g = new THREE.Group(), L = half(0), R = half(0.5); g.add(L, R);
+      this.add(g, from.clone().add(V(0, 0.5, 0)));
+      await wait(D(i * 180));
+      sfx('whoosh');
+      await tween(D(520), (k) => { g.scale.setScalar(K * Math.max(0.001, Math.min(1, k * 2))); g.position.lerpVectors(from.clone().add(V(0, 0.5, 0)), to.clone().add(V(0, 0.45, 0)), k); g.rotation.set(-0.6, k * 6, 0); }, ease.inOut);
+      sfx('crack'); this.d.bump(0.12);
+      await tween(D(360), (k) => { L.position.x = -0.075 - 0.25 * k; R.position.x = 0.075 + 0.25 * k; L.rotation.z = 0.8 * k; R.rotation.z = -0.8 * k; g.position.y -= 0.01; }, ease.out);
+      await this.vanish(g, 200);
+    }));
+  }
+
+  /** ANDERSON · Um breve anúncio: letras gigantes ORO (Poppins Bold) acendem em neon roxo velho atrás da mesa, com um joinha */
+  async oroSign() {
+    const purple = 0x9a4dff, m = glow(purple, 0), g = new THREE.Group();
+    this.oroFont ??= new Font(ORO_FONT);
+    const geo = new TextGeometry('ORO', { font: this.oroFont, size: 0.62, depth: 0.08, curveSegments: 3, bevelEnabled: false });
+    geo.computeBoundingBox(); const bb = geo.boundingBox; geo.translate(-(bb.max.x + bb.min.x) / 2, -(bb.max.y + bb.min.y) / 2, 0);
+    const txt = part(geo, m); g.add(txt);
+    // placa velha atrás das letras
+    g.add(B(2.5, 0.95, 0.04, mat(0x1c1a22, { emissiveIntensity: 0 }), -0.05, 0, -0.07));
+    // joinha que brilha ao lado do letreiro
+    const thumb = new THREE.Group(), tm = glow(0xd9b8ff, 0);
+    thumb.add(B(0.26, 0.24, 0.16, tm, 0, 0, 0), B(0.09, 0.26, 0.1, tm, -0.07, 0.24, 0));
+    thumb.position.set(1.55, -0.1, 0.02); thumb.rotation.z = -0.15; g.add(thumb);
+    const light = new THREE.PointLight(purple, 0, 9, 1.2); light.position.set(0, 0, 0.8); g.add(light);
+    this.add(g, V(-0.15, 1.75, -2.7)); g.scale.setScalar(0.8);
+    // neon velho: liga engasgando
+    for (const on of [1, 0, 1, 0, 0, 1]) { m.emissiveIntensity = on ? 3.2 : 0.15; light.intensity = on ? 12 : 0; sfx(on ? 'zap' : 'flicker'); await wait(D(90 + Math.random() * 90)); }
+    this.d.pulse('uFlash', 0.35, 500, [0.6, 0.3, 1]); this.d.bump(0.3);
+    await wait(D(250));
+    sfx('stamp'); tm.emissiveIntensity = 2.6; await tween(D(300), (k) => { thumb.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.35); }, ease.out);
+    this.d.sparkle(g.position.clone().add(V(1.1, 0, 0.1)), [0.8, 0.6, 1], 20);
+    await wait(D(900));
+    for (const on of [0, 1, 0]) { m.emissiveIntensity = on ? 2.6 : 0.15; light.intensity = on ? 9 : 0; await wait(D(80)); }
+    this.kill(g);
   }
 }
