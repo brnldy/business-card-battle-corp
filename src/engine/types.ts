@@ -138,6 +138,8 @@ export type GameEvent =
   | { type: 'controlChange'; uid: string; to: PlayerId }
   | { type: 'frio'; player: PlayerId; counters: number }
   | { type: 'damage'; player: PlayerId; amount: number; source: string | null; caixa: number }
+  /** Fim do expediente: hora extra tira CAIXA no começo do turno. `first` = o turno em que começou. */
+  | { type: 'overtime'; player: PlayerId; amount: number; first: boolean }
   | { type: 'heal'; player: PlayerId; amount: number; source: string; caixa: number }
   | { type: 'gameOver'; winner: PlayerId | 'draw'; reason: 'caixa' | 'turn_limit' };
 

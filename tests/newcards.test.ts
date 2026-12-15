@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { legalActions } from '../src/engine/engine.ts';
 import { canAttackNow, findCreature, stats } from '../src/engine/stats.ts';
-import { act, ATK, attack, DEF, FILLER, hand, inDead, newGame, onField, put, putTrap } from './helpers.ts';
+import { act, actEv, ATK, attack, DEF, FILLER, hand, inDead, newGame, onField, put, putTrap } from './helpers.ts';
 
 const BRUNO = 'BCB-001', NATH = 'BCB-004', RALPH = 'BCB-007', THAYS = 'BCB-017', DUDA = 'BCB-018', PILHA = 'BCB-015', AR = 'BCB-003';
 const GUSTAVO = 'BCB-020', TATI = 'BCB-021', MATTE = 'BCB-022', HORAS = 'BCB-023', KITKAT = 'BCB-024', FREELA = 'BCB-025';
@@ -362,4 +362,20 @@ test('efeito virado: não dispara quando atacam (não é armadilha) e o Ar Condi
   s = act(s, use!);
   const ar = s.players[0].effects.find((e) => e?.uid === 'x0');
   assert.ok(ar && !ar.faceDown && ar.turnsLeft !== null, 'virou para cima e começou a contar');
+});
+
+test('fim do expediente: do turno 24 em diante, cada um perde $100 no começo do próprio turno', () => {
+  let s = newGame();
+  s.turn = 22;
+  s = act(s, { type: 'endTurn' }); // começa o turno 23: nada
+  const c23 = s.players[s.active].caixa;
+  assert.equal(c23, 8000);
+  const r = actEv(s, { type: 'endTurn' }); // turno 24: começa a hora extra
+  const ot = r.events.find((e) => e.type === 'overtime');
+  assert.ok(ot && ot.type === 'overtime' && ot.first);
+  assert.equal(r.state.players[r.state.active].caixa, 8000 - 100);
+  const r2 = actEv(r.state, { type: 'endTurn' }); // turno 25: continua, sem o aviso grande
+  const ot2 = r2.events.find((e) => e.type === 'overtime');
+  assert.ok(ot2 && ot2.type === 'overtime' && !ot2.first);
+  assert.equal(r2.state.players[r2.state.active].caixa, 8000 - 100);
 });

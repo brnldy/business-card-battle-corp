@@ -1053,7 +1053,8 @@
         }
       ],
       "art": "cards/full/BW_0039.png",
-      "rarity": "rare"
+      "rarity": "rare",
+      "unique": true
     },
     {
       "id": "BCB-040",
@@ -1081,7 +1082,8 @@
         }
       ],
       "art": "cards/full/BW_0040.png",
-      "rarity": "legendary"
+      "rarity": "legendary",
+      "unique": true
     }
   ]
 }

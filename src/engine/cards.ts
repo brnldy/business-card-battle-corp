@@ -22,6 +22,8 @@ export interface CardDef {
   durationTurns?: number;
   immunities?: string[];
   rarity?: 'common' | 'rare' | 'legendary' | null;
+  /** Carta única: só 1 cópia por deck (Sorteio, Anderson). */
+  unique?: boolean;
   abilities: CardAbility[];
   art: string;
 }
@@ -33,3 +35,6 @@ export const CARDS_BY_ID: ReadonlyMap<string, CardDef> = new Map(CARDS.map((c) =
 export function isCreature(card: CardDef): boolean {
   return card.kind === 'creature' || card.kind === 'entity';
 }
+
+/** Quantas cópias desta carta cabem num deck: 1 se for única, senão o limite da regra. */
+export const copyLimit = (cardId: string, max: number): number => (CARDS_BY_ID.get(cardId)?.unique ? 1 : max);

@@ -739,6 +739,39 @@ export function restMove(perf, s, dur = 0.5, { lift = 0.03, look = null } = {}) 
   };
 }
 
+/**
+ * Gesto da mão direita (falas do rival, 15/12/2026): 'point' aponta o indicador para o oponente; 'fist' ergue o punho
+ * cerrado ao lado da cabeça. Vai (0,45 s), segura `hold` s com um tremor de ênfase e volta ao descanso.
+ */
+export function gesture(perf, kind, { hold = 0.9 } = {}) {
+  const ch = perf.ch, J = ch.J, s = 'R', e = perf.eff[s], sh = J.pos(J.bones.UpperArmR);
+  const point = kind === 'point';
+  // (o personagem olha para +Z; a direita dele fica em -X)
+  // apontar: braço quase esticado na altura do ombro, o dedo mirando os olhos do oponente (a câmera do jogador)
+  let goal;
+  if (point) {
+    const p = V3(sh.x - 0.2, sh.y + 0.1, sh.z + 0.36), eye = perf.opponentGaze(V3());
+    const fingers = eye.sub(p).normalize(), palm = V3(0, -1, 0).addScaledVector(fingers, -fingers.y).normalize();
+    goal = { p: p.addScaledVector(fingers, -0.08), q: J.handQuat(s, fingers, palm) };
+  } else goal = { p: V3(sh.x * 1.3, sh.y + 0.2, sh.z + 0.12), q: J.handQuat(s, V3(0.1, 1, 0.2).normalize(), V3(0, 0.1, 1).normalize()) };
+  const shape = point ? SHAPES.point : SHAPES.fist, w = V3();
+  perf.push({
+    dur: 0.45,
+    start(P) {
+      this.A = { p: J.pos(ch.hands[s].wrist), q: J.world(ch.hands[s].wrist) }; this.T0 = trunkCopy(P.trunk);
+      this.T1 = P.solveKey({ [s]: { wrist: goal }, L: P.effTarget('L') }, P.trunk).t;
+      e.mode = 'wrist'; e.joint = null; this.S0 = shapeCopy(e.shape); P.opponentGaze(P.gaze.p);
+    },
+    frame(P, u) {
+      pathPoint(this.A.p, goal.p, u, { lift: 0.06, up: true }, e.p); e.q.slerpQuaternions(this.A.q, goal.q, mj(u));
+      e.shape = shapeLerp(this.S0, shape, mj(u)); trunkLerp(this.T0, this.T1, mj(u), P.trunk);
+    },
+  });
+  // ênfase: o dedo cutuca o ar, o punho sacode
+  perf.push({ dur: hold, frame(P, u) { const k = Math.sin(u * Math.PI * 4) * 0.025 * (1 - u); e.p.copy(goal.p).add(w.set(0, point ? 0 : k, point ? k : 0)); } });
+  perf.push(restMove(perf, s, 0.6));
+}
+
 /** alcance simples: a pinça vai até um ponto (palma para baixo) e volta */
 export function reach(perf, side, target) {
   const ch = perf.ch, J = ch.J, e = perf.eff[side];

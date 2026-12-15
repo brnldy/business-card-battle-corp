@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CAMPAIGN, newCampaign, tierOf, rivalPlan, advanceCampaign, fixCampaign, bossDeck, poolCards } from '../src/meta/campaign.ts';
 import { newSave, applyMatch, migrate } from '../src/meta/meta.ts';
-import { validateDeck, TEST_DECK_RULES } from '../src/engine/setup.ts';
+import { validateDeck, TEST_DECK_RULES, createGame } from '../src/engine/setup.ts';
+import { CARDS } from '../src/engine/cards.ts';
 
 const counters = { biggestHit: 0, damage: 0, plays: {}, summon: 0, destroy: 0, effect: 0, trap: 0, sacrifice: 0, direct: 0, redirects: 0, louro: false };
 
@@ -58,14 +59,34 @@ test('campanha: cada faixa sorteia o deck só do seu grupo de cartas, e a rival 
   for (const t of CAMPAIGN.tiers) {
     if (t.deck !== 'pools') continue;
     const allowed = new Set(poolCards(t));
-    for (let seed = 1; seed < 6; seed++) for (const stage of [t.from - 1, t.to - 1]) {
+    // a última batalha de cada faixa é de mini-chefe (deck próprio, testado abaixo): confere a primeira e a penúltima
+    for (let seed = 1; seed < 6; seed++) for (const stage of [t.from - 1, t.to - 2]) {
       const plan = rivalPlan({ ...newCampaign(1), stage }, ['BCB-022', 'BCB-040'], seed);
       assert.equal(plan.deck.length, 40);
       assert.ok(plan.deck.every((id) => allowed.has(id)), `batalha ${stage + 1}: só ${t.pools}`);
     }
   }
-  const T1 = CAMPAIGN.tiers[0], m = [0, 4, 9].map((stage) => rivalPlan({ ...newCampaign(1), stage }, [], 7).ai.mistake);
+  const T1 = CAMPAIGN.tiers[0], m = [0, 4, 8].map((stage) => rivalPlan({ ...newCampaign(1), stage }, [], 7).ai.mistake);
   assert.ok(T1.pools?.length === 1 && T1.pools[0] === 'weak', 'a 1ª faixa joga só com as fracas');
   assert.ok(m[0] > m[1] && m[1] > m[2], `erro cai: ${m}`);
 });
 
+
+test('mini-chefes (15/12/2026): batalhas 10, 20 e 29 têm regra, deck e recompensa próprios; o chefe também tem regra', () => {
+  const c = newCampaign(3), ids = CARDS.map((x) => x.id);
+  for (const stage of [9, 19, 28]) {
+    const p = rivalPlan({ ...c, stage }, ids, 5);
+    assert.equal(p.tierName, 'Mini-chefe');
+    assert.ok(p.special && p.special.rule && p.special.text);
+    assert.equal(p.deck.length, 40);
+    assert.ok(p.reward > CAMPAIGN.tiers[tierOf(stage)].reward, `batalha ${stage + 1} paga mais que a faixa`);
+  }
+  assert.equal(rivalPlan({ ...c, stage: 8 }, ids, 5).special ?? null, null);
+  const boss = rivalPlan({ ...c, stage: 29 }, ids, 5);
+  assert.ok(boss.boss && boss.special?.caixa === CAMPAIGN.boss.caixa);
+  // a regra entra na partida: CAIXA e cartas a mais na mão do rival
+  const deck = Array(40).fill('BCB-012');
+  const { state } = createGame({ seed: 1, decks: [deck, deck], firstPlayer: 0, deckRules: null, caixa: [8000, 10000], handBonus: [0, 2] });
+  assert.equal(state.players[1].caixa, 10000);
+  assert.equal(state.players[1].hand.length - state.players[0].hand.length, 2 - 1); // o jogador 0 começa e já comprou 1
+});

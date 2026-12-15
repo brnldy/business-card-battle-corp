@@ -11,4 +11,8 @@ export const RULES = {
   CREATURE_ZONES: 5,
   EFFECT_ZONES: 5,
   SUMMONS_PER_TURN: 1,
+  // Fim do expediente (15/12/2026): a partir deste turno, cada um perde $100 no começo do próprio turno (hora extra).
+  // A partida mediana acaba no turno 18; só as que se arrastam chegam aqui.
+  OVERTIME_FROM_TURN: 24,
+  OVERTIME_DAMAGE: 100,
 } as const;

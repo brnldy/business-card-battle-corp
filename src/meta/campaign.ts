@@ -5,6 +5,7 @@ import data from '../../data/campaign.json' with { type: 'json' };
 import { DEFAULT_WEIGHTS, SHARP_WEIGHTS, type AIProfile } from '../ai/ai.ts';
 import { random, shuffle } from '../engine/rng.ts';
 import { TEST_DECK_RULES } from '../engine/setup.ts';
+import { copyLimit } from '../engine/cards.ts';
 import { randomDeck } from '../sim/randomDeck.ts';
 
 type DeckMap = Record<string, number>;
@@ -13,10 +14,15 @@ type DeckMap = Record<string, number>;
  * "pool" = entre as cartas do jogador; "market" = entre todas; "theme" = um dos decks temáticos.
  * `mistake`: [na 1ª batalha da faixa, na última]: a rival erra menos a cada batalha (sobrescreve o erro do perfil).
  */
+/** Regra especial de chefe: CAIXA inicial e cartas a mais na mão do rival. */
+export interface BossRule { rule: string; text: string; caixa: number; hand: number }
+/** Mini-chefe numa batalha (10, 20, 29): o executivo da empresa da vez, com regra, deck e IA próprios. */
+export interface MiniBoss extends BossRule { stage: number; title: string; pools: string[]; ai: string; mistake: number; reward: number }
 interface TierDef { from: number; to: number; name: string; ai: string; deck: 'pools' | 'pool' | 'market' | 'theme'; pools?: string[]; reward: number; mistake?: [number, number] }
 export const CAMPAIGN = data as unknown as {
   length: number; companies: string[]; tiers: TierDef[];
-  boss: { name: string; ai: string; reward: number; deck: DeckMap | null };
+  boss: { name: string; ai: string; reward: number; deck: DeckMap | null } & BossRule;
+  miniBosses: MiniBoss[];
   ai: Record<string, { mistake: number; weights: 'default' | 'sharp' }>;
   themeDecks: { name: string; cards: DeckMap }[];
   /** as cartas em grupos de força (medida em docs/CAMPAIGN.md): weak, medium, good */
@@ -47,6 +53,8 @@ export function fixCampaign(c: Partial<CampaignState> | undefined, seed = 1): Ca
 }
 
 export const isBossStage = (stage: number): boolean => stage === CAMPAIGN.length - 1;
+/** Mini-chefe da batalha (0 = primeira), se houver. */
+export const miniBossAt = (stage: number): MiniBoss | null => CAMPAIGN.miniBosses?.find((m) => m.stage === stage + 1) ?? null;
 /** Faixa (0, 1, 2) ou 3 para o chefe, pela batalha (0 = primeira). */
 export function tierOf(stage: number): number {
   if (isBossStage(stage)) return 3;
@@ -60,7 +68,7 @@ export function profileOf(key: string): AIProfile {
 
 /** Deck sorteado só entre as cartas de uma lista (até 3 cópias): as do jogador (modo "pool") ou os grupos de força da faixa ("pools"). */
 export function deckFromPool(r: { rng: number }, ids: string[]): string[] {
-  const pool = ids.flatMap((id) => Array<string>(TEST_DECK_RULES.maxCopies).fill(id));
+  const pool = ids.flatMap((id) => Array<string>(copyLimit(id, TEST_DECK_RULES.maxCopies)).fill(id));
   if (pool.length < TEST_DECK_RULES.size) return randomDeck(r, TEST_DECK_RULES);
   const deck: string[] = [];
   while (deck.length < TEST_DECK_RULES.size) deck.push(pool.splice(Math.floor(random(r) * pool.length), 1)[0]);
@@ -88,6 +96,8 @@ export const bossDeck = (): string[] => expandDeck(CAMPAIGN.boss.deck ?? CAMPAIG
 export interface RivalPlan {
   name: string; stage: number; total: number; tier: number; tierName: string; boss: boolean; free: boolean;
   ai: AIProfile; deck: string[]; deckName: string | null; reward: number;
+  /** mini-chefe ou chefe: título (cargo), nome da regra e texto dela; caixa/hand do rival no começo */
+  special?: { title: string; rule: string; text: string; caixa: number; hand: number } | null;
 }
 /**
  * A próxima reunião: quem é a rival, com que deck e que IA. Depois da campanha concluída, as reuniões são livres:
@@ -99,7 +109,10 @@ export function rivalPlan(c: CampaignState, poolIds: string[], seed: number): Ri
   const stage = free ? Math.floor(random(r) * (CAMPAIGN.length - 1)) : c.stage;
   const tier = free ? 2 : tierOf(stage), boss = !free && tier === 3;
   const name = free ? c.order[Math.floor(random(r) * c.order.length)] : c.order[stage];
-  if (boss) return { name, stage: stage + 1, total: CAMPAIGN.length, tier, tierName: 'Chefe final', boss, free, ai: profileOf(CAMPAIGN.boss.ai), deck: bossDeck(), deckName: null, reward: CAMPAIGN.boss.reward };
+  const B = CAMPAIGN.boss;
+  if (boss) return { name, stage: stage + 1, total: CAMPAIGN.length, tier, tierName: 'Chefe final', boss, free, ai: profileOf(B.ai), deck: bossDeck(), deckName: null, reward: B.reward, special: B.rule ? { title: 'Chefe final', rule: B.rule, text: B.text, caixa: B.caixa, hand: B.hand } : null };
+  const mini = free ? null : miniBossAt(stage);
+  if (mini) return { name, stage: stage + 1, total: CAMPAIGN.length, tier, tierName: 'Mini-chefe', boss, free, ai: { ...profileOf(mini.ai), mistake: mini.mistake }, deck: deckFromPool(r, mini.pools.flatMap((k) => CAMPAIGN.pools[k] ?? [])), deckName: null, reward: mini.reward, special: { title: mini.title, rule: mini.rule, text: mini.text, caixa: mini.caixa, hand: mini.hand } };
   const t = CAMPAIGN.tiers[tier];
   const { deck, deckName } = tierDeck(t, r, poolIds);
   return { name, stage: stage + 1, total: CAMPAIGN.length, tier, tierName: t.name, boss, free, ai: free ? profileOf(t.ai) : tierProfile(t, stage), deck, deckName, reward: free ? 1 : t.reward };

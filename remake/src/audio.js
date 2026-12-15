@@ -264,6 +264,8 @@ const SFX = {
   stamp() { tone({ f: 110, f2: 45, d: 0.2, vol: 0.85 }); noise({ type: 'lowpass', f: 1800, f2: 300, d: 0.1, vol: 0.5 }); noise({ type: 'bandpass', f: 3000, q: 2, d: 0.03, vol: 0.2, t: now() + 0.02 }); },
   crack() { for (let i = 0; i < 9; i++) noise({ type: 'highpass', f: rnd(3000, 8000), t: now() + i * rnd(0.008, 0.03), d: 0.025, vol: 0.28 }); bell(3300, now(), 0.04, 0.4); tone({ f: 140, f2: 70, d: 0.12, vol: 0.25 }); },
   thaw() { noise({ type: 'bandpass', f: 600, f2: 2400, q: 1.2, a: 0.4, d: 0.8, vol: 0.12 }); for (let i = 0; i < 5; i++) tone({ f: rnd(900, 1600), type: 'sine', t: now() + 0.2 + i * rnd(0.08, 0.18), d: 0.06, vol: 0.04, rev: 0.6 }); },
+  // o rival fala (falas.js): um resmungo abafado, como voz atrás de uma divisória (sem palavras)
+  talk() { for (let i = 0; i < 6; i++) tone({ f: rnd(110, 190), f2: rnd(90, 150), type: 'sawtooth', t: now() + i * rnd(0.07, 0.11), a: 0.015, d: rnd(0.05, 0.09), vol: 0.035 }); noise({ type: 'lowpass', f: 700, d: 0.5, vol: 0.04 }); },
   notify() { tone({ f: 1568, type: 'sine', d: 0.09, vol: 0.09 }); tone({ f: 2093, type: 'sine', t: now() + 0.1, d: 0.14, vol: 0.09 }); },
   // ───── cartas novas: sons do mundo real, sintetizados (sem arquivo) ─────
   // Bolsonaro Jimin: arroto grave e áspero (pulsos de garganta irregulares passando por formantes de vogal "ô")

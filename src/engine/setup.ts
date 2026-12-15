@@ -1,6 +1,6 @@
 // Montagem de decks e início da partida.
 import { RULES } from './rules.ts';
-import { CARDS_BY_ID } from './cards.ts';
+import { CARDS_BY_ID, copyLimit } from './cards.ts';
 import { flipCoin, shuffle } from './rng.ts';
 import type { ApplyResult, CardRef, GameEvent, GameState, PlayerId, PlayerState } from './types.ts';
 import { startTurn } from './engine.ts';
@@ -23,7 +23,7 @@ export function validateDeck(cardIds: string[], rules: DeckRules): string[] {
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   for (const [id, n] of counts) {
-    if (n > rules.maxCopies) errors.push(`${id}: ${n} cópias (máximo ${rules.maxCopies}).`);
+    if (n > copyLimit(id, rules.maxCopies)) errors.push(`${id}: ${n} cópias (máximo ${copyLimit(id, rules.maxCopies)}).`);
   }
   return errors;
 }
@@ -36,6 +36,10 @@ export interface NewGameOptions {
   /** Testes: mantém a ordem do deck como foi passada (índice 0 = topo). */
   noShuffle?: boolean;
   deckRules?: DeckRules | null; // null = não valida (testes)
+  /** CAIXA inicial de cada jogador (mini-chefes e chefe da campanha). Padrão: RULES.STARTING_CAIXA. */
+  caixa?: [number, number];
+  /** cartas a mais na mão inicial de cada jogador (mini-chefes). */
+  handBonus?: [number, number];
 }
 
 function newPlayer(id: PlayerId, name: string): PlayerState {
@@ -88,8 +92,9 @@ export function createGame(opts: NewGameOptions): ApplyResult {
   s.active = s.firstPlayer;
   events.push({ type: 'gameStart', firstPlayer: s.firstPlayer });
 
+  if (opts.caixa) for (const p of s.players) p.caixa = opts.caixa[p.id];
   for (const p of s.players) {
-    for (let i = 0; i < RULES.STARTING_HAND && p.deck.length; i++) {
+    for (let i = 0; i < RULES.STARTING_HAND + (opts.handBonus?.[p.id] ?? 0) && p.deck.length; i++) {
       const card = p.deck.shift()!;
       p.hand.push(card);
       events.push({ type: 'draw', player: p.id, uid: card.uid, cardId: card.cardId });

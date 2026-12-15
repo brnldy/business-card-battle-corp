@@ -1,5 +1,6 @@
 // Interface em DOM por cima do canvas. O HUD do duelo é montado só com os componentes do design system
 // (src/hud/components.js + hud.css); as telas (menu, janelas, fim de jogo) usam style.css.
+import { ataLines, ataHtml } from './ata.js';
 import * as glass from './ds/glass.js';
 import { CARDS } from './cards.js';
 import { asset } from './assets.js';
@@ -355,7 +356,7 @@ export class UI {
   // dicas de primeira vez (fila; cada uma aparece só uma vez) — tip: { title, html, anchor }
   tutor(id, tip) {
     const s = settings.get();
-    if (s.tipsOff || s.tips?.[id]) return;
+    if (this.guiding || s.tipsOff || s.tips?.[id]) return; // na partida guiada quem fala é o roteiro
     settings.set({ tips: { ...(s.tips ?? {}), [id]: true } });
     this.tutorQ.push(typeof tip === 'string' ? { html: tip } : tip);
     if ($('#slot-coach').classList.contains('hidden')) this.tutorNext();
@@ -369,6 +370,14 @@ export class UI {
     slot.className = `h-slot--coach is-${next.anchor ?? 'top'}`;
     slot.innerHTML = C.coach({ ...next, step: Math.max(1, seen - this.tutorQ.length), of: 7 });
     sfx('turn');
+  }
+  /** dica fixa da partida guiada: { title, html, step, of } | null (sem botões: some quando você faz a jogada) */
+  guide(g) {
+    const slot = $('#slot-coach'); if (!slot) return;
+    if (!g) { if (this._guide) { this._guide = null; this.show('slot-coach', false); } return; }
+    const key = `${g.step}`; if (this._guide === key) return; this._guide = key;
+    this.tutorQ = []; slot.className = 'h-slot--coach is-top';
+    slot.innerHTML = C.coach({ ...g, guide: true }); this.show('slot-coach', true); sfx('notify');
   }
   // barra de instrução: { icon, text, count, action, cancel } | null
   prompt(p) {
@@ -414,6 +423,17 @@ export class UI {
     }
     for (const [id, e] of this.chipEls) if (!seen.has(id)) { e.remove(); this.chipEls.delete(id); }
   }
+  /** balão de fala do rival (falas.js): aparece perto do rosto dele; text = null apaga */
+  speech(text) {
+    let b = $('#speech');
+    if (!text) { if (b) { b.classList.remove('is-on'); clearInterval(this._typing); } return; }
+    if (!b) { b = el('div', 'h-speech'); b.id = 'speech'; $('#floats').appendChild(b); }
+    b.innerHTML = '<span></span>'; b.classList.add('is-on');
+    // datilografa rápido: o balão cresce com o texto
+    const sp = b.firstChild; let i = 0; clearInterval(this._typing);
+    this._typing = setInterval(() => { i += 2; sp.textContent = text.slice(0, i); if (i >= text.length) clearInterval(this._typing); }, 28);
+  }
+  speechPos(x, y) { const b = $('#speech'); if (b) { b.style.left = `${x / this.scale}px`; b.style.top = `${y / this.scale}px`; } }
   float(x, y, text, cls = '') {
     const f = el('div', `h-float is-${cls}`); f.textContent = text; f.style.left = `${x / this.scale}px`; f.style.top = `${y / this.scale}px`;
     $('#floats').appendChild(f); setTimeout(() => f.remove(), 1700);
@@ -442,20 +462,22 @@ export class UI {
     this.show('over', !!o); if (!o) return;
     const kind = o.win ? 'win' : o.draw ? 'draw' : 'lose', m = (v) => `$ ${Math.round(v).toLocaleString('pt-BR')}`;
     const doc = { win: 'Comunicado aos acionistas', draw: 'Ata de reunião', lose: 'Aviso de falência / 2ª via' }[kind];
-    const where = o.training ? 'Treino' : o.camp ? `Reunião ${o.camp.stage} de ${o.camp.total}` : o.free ? 'Reunião livre' : '';
+    const where = o.tutorial ? 'Partida guiada' : o.training ? 'Treino' : o.camp ? `Reunião ${o.camp.stage} de ${o.camp.total}` : o.free ? 'Reunião livre' : '';
     const sub = o.limit && o.draw ? 'Acabaram os turnos com o mesmo CAIXA dos dois lados.' : o.limit ? 'Acabaram os turnos: vence quem tem mais CAIXA.' : o.win ? `${o.rival} ficou sem CAIXA.` : o.draw ? 'Ninguém levou o investimento.' : `${o.rival} leva o investimento.`;
     const [cm, cr] = o.caixa ?? [0, 0];
     const row = (who, v, tone) => `<div class="ov-row ${tone}"><dt><span>${esc(who)}</span></dt><dd>${m(v)}</dd></div>`;
     let result = '';
-    if (o.training) result = '<p class="ov-note">Treino: não vale PATRIMÔNIO nem entra no histórico.</p>';
+    if (o.tutorial) result = '<p class="ov-note">Pronto: você já sabe invocar, armar, usar efeitos e atacar. A campanha espera na sala de reunião.</p>';
+    else if (o.training) result = '<p class="ov-note">Treino: não vale PATRIMÔNIO nem entra no histórico.</p>';
     else if (o.gain > 0) result = `<p class="ov-gain"><span>Entra no patrimônio</span><b>+ ${m(o.gain)}</b></p>`;
     else if (o.draw) result = '<p class="ov-note">Empate não rende investimento. As metas do mural pagam.</p>';
     else if (!o.win) result = '<p class="ov-note">Os investidores não pagam derrota. As metas do mural pagam.</p>';
     let camp = '';
     if (o.camp) camp = `<p class="ov-camp"><span class="ds-formlabel">Campanha</span><span>${o.camp.finished ? 'Campanha concluída. O Conselho caiu.' : o.camp.advanced ? `Reunião ${o.camp.stage} de ${o.camp.total} vencida. A próxima porta está aberta.` : `Você continua na reunião ${o.camp.stage} de ${o.camp.total}.`}</span></p>`;
-    const again = o.training ? 'Treinar de novo' : o.camp?.finished ? 'Reunião livre' : o.camp?.advanced ? 'Próxima reunião' : o.win || o.draw ? 'Nova reunião' : 'Revanche';
+    const again = o.tutorial ? 'Repetir a partida guiada' : o.training ? 'Treinar de novo' : o.camp?.finished ? 'Reunião livre' : o.camp?.advanced ? 'Próxima reunião' : o.win || o.draw ? 'Nova reunião' : 'Revanche';
     const box = $('#over'); box.classList.remove('is-win', 'is-lose', 'is-draw'); box.classList.add('ov-screen', `is-${kind}`); // sem apagar a classe do vidro curvo
-    box.innerHTML = `<article class="ov" role="dialog" aria-modal="true" aria-labelledby="ov-t">
+    const ata = ataHtml(ataLines(o.counters, o.turns ?? 0), { rival: o.rival, when: new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) });
+    box.innerHTML = `<div class="ov-wrap"><article class="ov" role="dialog" aria-modal="true" aria-labelledby="ov-t">
       <i class="ov-staple"></i>
       <header class="ov-bar"><span>${esc(doc)}</span>${where ? `<b>${esc(where)}</b>` : ''}</header>
       <div class="ov-body">
@@ -466,7 +488,7 @@ export class UI {
         ${result}${camp}
       </div>
       <nav class="ov-acts"><button class="ds-btn" data-act="quit2">Voltar ao lobby</button><button class="ds-btn ds-btn--primary" data-act="again"><span class="ds-key">Enter</span>${esc(again)}</button></nav>
-    </article>`;
+    </article>${ata}</div>`;
     setTimeout(() => { if ($('#modal').classList.contains('hidden')) box.querySelector('[data-act="again"]')?.focus({ preventScroll: true }); }, 50);
   }
 

@@ -46,6 +46,7 @@ export function describeEvent(e, ctx) {
     case 'discard': return `${who(ctx, e.player)} descartou ${nm(ctx, e.cardId)}.`;
     case 'lock': return `${nm(ctx, e.uid)} não pode atacar por um tempo.`;
     case 'controlChange': return `${nm(ctx, e.uid)} mudou de lado.`;
+    case 'overtime': return e.first ? `Fim do expediente: a partir de agora, hora extra custa ${money(e.amount)} por turno.` : `Hora extra: ${who(ctx, e.player)} paga ${money(e.amount)}.`;
     case 'frio': return `Frio: ${who(ctx, e.player)} tem ${e.counters} marcador(es).`;
     case 'damage': return `${who(ctx, e.player)} perdeu ${money(e.amount)} (CAIXA ${money(e.caixa)}).`;
     case 'heal': return `${who(ctx, e.player)} ganhou ${money(e.amount)} (CAIXA ${money(e.caixa)}).`;

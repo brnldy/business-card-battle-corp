@@ -6,8 +6,10 @@ import { createGame } from '../src/engine/setup.ts';
 import {
   META, DECK_RULES, newSave, migrate, owned, deckErrors, activeDeckValid, saveDeck, deleteDeck, buySingle, buyBooster, buyReadyDeck,
   readyDeckMissing, buyCosmetic, equipCosmetic, recycle, extrasOf, rollMissions, claimMission, missionDef, applyMatch, newTracker, track,
-  priceOf, recycleValue, rarityOf, distinctOwned, duplicateDeck, autoFill, readyDeckPrice, readyDeckValue,
+  priceOf, recycleValue, rarityOf, distinctOwned, duplicateDeck, autoFill, readyDeckPrice, readyDeckValue, maxCopiesOf,
 } from '../src/meta/meta.ts';
+import { randomDeck } from '../src/sim/randomDeck.ts';
+import { deckFromPool, bossDeck } from '../src/meta/campaign.ts';
 import type { Counters, Save } from '../src/meta/meta.ts';
 
 const counters = (o: Partial<Counters> = {}): Counters => ({ summon: 0, destroy: 0, damage: 0, biggestHit: 0, effect: 0, trap: 0, sacrifice: 0, direct: 0, redirects: 0, louro: false, plays: {}, ...o });
@@ -135,7 +137,7 @@ test('loja: carta avulsa cobra pela raridade e respeita o limite de cópias', ()
 
 test('pacote: entrega o tamanho certo, cobra o preço e não repete carta completa enquanto falta alguma', () => {
   let s = rich(newSave(42));
-  const missing = () => CARDS.reduce((n, c) => n + Math.max(0, DECK_RULES.maxCopies - owned(s, c.id)), 0);
+  const missing = () => CARDS.reduce((n, c) => n + Math.max(0, maxCopiesOf(c.id) - owned(s, c.id)), 0);
   let packs = 0;
   const maxPacks = Math.ceil(missing() / META.booster.size); // cada pacote preenche 3 vagas: nunca passa disso
   while (missing() > 0) {
@@ -297,13 +299,25 @@ test('tracker: conta invocações, dano, ataque direto e destruições só do la
     { type: 'summon', player: 1, uid: theirs, cardId: 'BCB-012', mode: 'ATK', zone: 0 },
     { type: 'attack', attacker: mine, target: null, second: false },
     { type: 'attack', attacker: theirs, target: null, second: false },
-    { type: 'damage', player: 1, amount: 1000, source: mine, caixa: 7000 },
-    { type: 'damage', player: 0, amount: 400, source: theirs, caixa: 7600 },
+    { type: 'combat', attacker: mine, defender: null, atk: 1000, against: 0, defenderMode: null },
+    { type: 'damage', player: 1, amount: 1000, source: 'BCB-012', caixa: 7000 },
+    { type: 'damage', player: 0, amount: 400, source: 'BCB-012', caixa: 7600 },
+    { type: 'combat', attacker: mine, defender: theirs, atk: 1000, against: 350, defenderMode: 'ATK' },
     { type: 'destroy', uid: theirs, cardId: 'BCB-012' },
     { type: 'destroy', uid: mine, cardId: 'BCB-012' },
+    { type: 'damage', player: 0, amount: 100, source: 'overtime', caixa: 7500 },
   ], state);
-  assert.deepEqual({ ...t.c, plays: undefined }, { ...counters({ summon: 1, direct: 1, damage: 1000, biggestHit: 1000, destroy: 1 }), plays: undefined });
+  const base = Object.keys(counters());
+  const pick = (c: Counters) => Object.fromEntries(base.filter((k) => k !== 'plays').map((k) => [k, c[k as keyof Counters]]));
+  assert.deepEqual(pick(t.c), pick(counters({ summon: 1, direct: 1, damage: 1000, biggestHit: 1000, destroy: 1 })));
   assert.deepEqual(t.c.plays, { 'BCB-012': 1 });
+  // ata da partida: quem causou o dano, quem derrubou, o que você perdeu e a hora extra
+  assert.deepEqual(t.c.dmgBy, { 'BCB-012': 1000 });
+  assert.deepEqual(t.c.killsBy, { 'BCB-012': 1 });
+  assert.equal(t.c.lost, 1);
+  assert.equal(t.c.taken, 500);
+  assert.equal(t.c.biggestTaken, 400);
+  assert.equal(t.c.overtime, 100);
 });
 
 test('kit novo (13/12/2026): quem já jogava recebe as cartas e o deck do kit antigo vira o novo', () => {
@@ -317,4 +331,25 @@ test('kit novo (13/12/2026): quem já jogava recebe as cartas e o deck do kit an
   assert.equal(s.decks[1].name, 'Meu', 'deck do jogador fica intacto');
   assert.equal(s.kit, META.starterDeck.version);
   assert.deepEqual(migrate(s, 3).decks, s.decks, 'não repete a troca');
+});
+
+test('cartas únicas (Sorteio e Anderson): só 1 por deck, na loja, nos decks da rival e no save antigo', () => {
+  for (const id of ['BCB-039', 'BCB-040']) assert.equal(maxCopiesOf(id), 1, id);
+  assert.equal(maxCopiesOf('BCB-001'), DECK_RULES.maxCopies);
+  let s = newSave(5);
+  s.collection['BCB-039'] = 2;
+  const two = [...s.decks[0].cards.filter((x) => x !== 'BCB-039').slice(0, 38), 'BCB-039', 'BCB-039'];
+  assert.ok(deckErrors(s, two).some((e) => e.includes('única')), 'deck com 2 Sorteios é inválido');
+  assert.ok(!buySingle(s, 'BCB-039').ok, 'não compra a 2ª cópia');
+  // save antigo com 2 Sorteios no deck: a sobra vira outra carta
+  s = migrate({ ...s, decks: [{ name: 'Velho', cards: two }] }, 5);
+  assert.equal(s.decks[0].cards.filter((x) => x === 'BCB-039').length, 1);
+  assert.equal(s.decks[0].cards.length, 40);
+  // rival: os decks sorteados nunca têm 2 cópias de uma única
+  for (let seed = 1; seed < 30; seed++) {
+    const r = { rng: seed };
+    for (const d of [randomDeck(r, DECK_RULES), deckFromPool(r, ['BCB-039', 'BCB-040', 'BCB-001', 'BCB-002', 'BCB-004', 'BCB-007', 'BCB-010', 'BCB-013', 'BCB-016', 'BCB-017', 'BCB-018', 'BCB-023', 'BCB-024', 'BCB-026', 'BCB-029'])])
+      for (const id of ['BCB-039', 'BCB-040']) assert.ok(d.filter((x) => x === id).length <= 1, `${id} seed ${seed}`);
+  }
+  assert.ok(bossDeck().filter((x) => x === 'BCB-040').length <= 1 && bossDeck().filter((x) => x === 'BCB-039').length <= 1, 'chefe também');
 });

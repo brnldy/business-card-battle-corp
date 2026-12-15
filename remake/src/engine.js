@@ -4,11 +4,13 @@
 // 51.890 jogadas sem nenhuma diferença antes da troca).
 import { createGame as baseCreateGame, TEST_DECK_RULES } from '../../src/engine/setup.ts';
 import { randomDeck } from '../../src/sim/randomDeck.ts';
+import { copyLimit } from '../../src/engine/cards.ts';
 import { legalActions as legalOf } from '../../src/engine/engine.ts';
 import { chooseAction } from '../../src/ai/ai.ts';
 import { random as randomOf } from '../../src/engine/rng.ts';
 
-export { RULES } from '../../src/engine/rules.ts';
+import { RULES } from '../../src/engine/rules.ts';
+export { RULES };
 export { legalActions, applyAction, handLimitStatus } from '../../src/engine/engine.ts';
 export {
   cardDef,
@@ -32,7 +34,7 @@ export function isEffect(def) {
  * com isso, ganha 59%. Conforme a coleção cresce, os rivais ganham as mesmas cartas.
  */
 function deckFromPool(r, ids) {
-  const pool = ids.flatMap((id) => Array(TEST_DECK_RULES.maxCopies).fill(id));
+  const pool = ids.flatMap((id) => Array(copyLimit(id, TEST_DECK_RULES.maxCopies)).fill(id));
   if (pool.length < TEST_DECK_RULES.size) return randomDeck(r, TEST_DECK_RULES);
   const deck = [];
   while (deck.length < TEST_DECK_RULES.size) deck.push(pool.splice(Math.floor(randomOf(r) * pool.length), 1)[0]);
@@ -49,10 +51,13 @@ export function aiWeak(state) {
  * Partida nova. O jogador entra com o deck escolhido no lobby (`myDeck`); o rival, com um deck sorteado
  * entre as cartas que o jogador já tem (`rivalPool`), até 3 cópias (exceção de teste do GDD enquanto houver poucas cartas).
  */
-export function createGame(names, { myDeck = null, rivalPool = null, rivalDeck = null } = {}) {
-  const seed = Math.floor(Math.random() * 2 ** 31);
+export function createGame(names, { myDeck = null, rivalPool = null, rivalDeck = null, special = null, script = null } = {}) {
+  const seed = script?.seed ?? Math.floor(Math.random() * 2 ** 31);
   const r = { rng: seed };
   const decks = [myDeck ?? randomDeck(r, TEST_DECK_RULES), rivalDeck ?? (rivalPool ? deckFromPool(r, rivalPool) : randomDeck(r, TEST_DECK_RULES))];
-  const { state, events } = baseCreateGame({ seed, decks, names, deckRules: TEST_DECK_RULES });
+  // special = regra de mini-chefe/chefe (CAIXA e cartas a mais do rival); script = partida montada (tutorial: ordem fixa, você começa)
+  const extra = special ? { caixa: [RULES.STARTING_CAIXA, special.caixa], handBonus: [0, special.hand] } : {};
+  const fixed = script ? { noShuffle: true, firstPlayer: 0, deckRules: null, ...(script.caixa ? { caixa: script.caixa } : {}) } : {};
+  const { state, events } = baseCreateGame({ seed, decks, names, deckRules: TEST_DECK_RULES, ...extra, ...fixed });
   return { state, events, seed };
 }

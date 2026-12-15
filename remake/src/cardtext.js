@@ -41,6 +41,6 @@ export const RULES_TEXT = {
   'BCB-036': [['Rindo de nervoso', 'Se ela estiver na sua mesa quando você vencer, o seu CAIXA final ganha mais 75%.']],
   'BCB-037': [['E aí, pessoal?', 'Vai sozinho para o Morto no fim do turno do rival seguinte à entrada dele.'], ['Hoje é Happy Oro?', 'Quando alguém usa HAPPY ORO, ele volta do Morto para a mesa (ou para a mão, se não houver espaço).']],
   'BCB-038': [['Maldito', 'Toda vez que o dono sofre dano, ganha +$100 de ATQ e DEF, mesmo no deck ou na mão. Na sua mão, os pontos atuais aparecem em cima da carta.'], ['Bolsa de cocô', 'Ao entrar, tira $900 do CAIXA dos dois jogadores.']],
-  'BCB-039': [['Um par', 'Fica virada para baixo. Quando o rival atacar, destrói quem atacou e também a criatura mais forte dele (sem criatura, uma mágica ou armadilha dele).']],
-  'BCB-040': [['Cliente novo', 'Ao entrar, +$2.000 de CAIXA.'], ['Um breve anúncio', 'Ao entrar, as criaturas do rival na mesa não atacam na próxima rodada.']],
+  'BCB-039': [['Um par', 'Fica virada para baixo. Quando o rival atacar, destrói quem atacou e também a criatura mais forte dele (sem criatura, uma mágica ou armadilha dele).'], ['Única', 'Só cabe 1 cópia desta carta por deck.']],
+  'BCB-040': [['Cliente novo', 'Ao entrar, +$2.000 de CAIXA.'], ['Um breve anúncio', 'Ao entrar, as criaturas do rival na mesa não atacam na próxima rodada.'], ['Única', 'Só cabe 1 cópia desta carta por deck.']],
 };

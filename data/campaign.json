@@ -16,8 +16,15 @@
     "name": "O CONSELHO",
     "ai": "sharp",
     "reward": 4,
-    "deck": {"BCB-002":2,"BCB-004":3,"BCB-005":1,"BCB-007":3,"BCB-008":3,"BCB-010":3,"BCB-011":2,"BCB-013":3,"BCB-015":1,"BCB-016":3,"BCB-017":2,"BCB-018":3,"BCB-019":3,"BCB-022":1,"BCB-029":1,"BCB-032":1,"BCB-033":2,"BCB-039":1,"BCB-040":2}
+    "rule": "Voto de minerva", "text": "O Conselho começa com $10.000 de CAIXA.", "caixa": 10000, "hand": 0,
+    "deck": {"BCB-002":2,"BCB-004":3,"BCB-005":2,"BCB-007":3,"BCB-008":3,"BCB-010":3,"BCB-011":2,"BCB-013":3,"BCB-015":1,"BCB-016":3,"BCB-017":2,"BCB-018":3,"BCB-019":3,"BCB-022":1,"BCB-029":1,"BCB-032":1,"BCB-033":2,"BCB-039":1,"BCB-040":1}
   },
+  "_miniBosses": "Mini-chefes (15/12/2026): nas batalhas 10, 20 e 29 a empresa da vez manda um executivo com regra própria, deck mais forte e recompensa maior; a 30 (O Conselho) também tem regra. caixa = CAIXA inicial do rival; hand = cartas a mais na mão do rival no começo. Calibrado com scripts/campaign-sim.ts.",
+  "miniBosses": [
+    { "stage": 10, "title": "Gerente regional", "rule": "Meta batida", "text": "O rival começa com $10.000 de CAIXA.", "caixa": 10000, "hand": 0, "pools": ["weak", "medium"], "ai": "normal", "mistake": 0.2, "reward": 2 },
+    { "stage": 20, "title": "Diretoria de RH", "rule": "Banco de talentos", "text": "O rival começa com 2 cartas a mais na mão.", "caixa": 8000, "hand": 2, "pools": ["weak", "medium"], "ai": "normal", "mistake": 0, "reward": 2.5 },
+    { "stage": 29, "title": "Auditoria externa", "rule": "Pente-fino", "text": "O rival começa com $9.000 de CAIXA e 1 carta a mais na mão.", "caixa": 9000, "hand": 1, "pools": ["medium", "good"], "ai": "sharp", "mistake": 0, "reward": 3 }
+  ],
   "ai": {
     "sloppy": { "mistake": 0.22, "weights": "default" },
     "normal": { "mistake": 0, "weights": "default" },

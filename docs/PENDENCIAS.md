@@ -3,6 +3,56 @@
 > Atualizado em 19/11/2026. ⚠️ **Coloque os arquivos sempre em `public/assets/`**, nunca em `dist/`: a pasta `dist/` é apagada e recriada toda vez que o jogo é empacotado. Marque `[x]` quando entregar. Nada aqui **trava** a etapa 3: enquanto um arquivo não existir, o jogo usa um placeholder. A ordem abaixo é a de maior ajuda para a próxima etapa.
 > Detalhes técnicos de cada arquivo (tamanho, formato) em `docs/ASSETS.md`.
 
+
+## Rodada de 15/12/2026: o que fica com você
+
+### Para decidir ou aprovar
+- [x] **R1. Falas do rival.** ✅ 15/12: você editou as falas direto no arquivo. Estão em `remake/src/falas.js`: pode trocar, apagar ou acrescentar frases em cada gatilho, mudar o gesto e a chance de falar. Gatilhos: início da partida, mini-chefe, O Conselho, levou golpe, deu golpe, armadilha dele pegou você, sua armadilha pegou ele, derrubou sua criatura, CAIXA dele baixo, seu CAIXA baixo, hora extra, ele venceu. Ele fala no máximo uma vez a cada 14 segundos.
+- [x] **R2. Mini-chefes.** ✅ 15/12: aprovado. Na batalha 30, O Conselho ganhou quatro conselheiros em pé atrás do rival, dois de cada lado (`remake/src/scene.js` → `COUNCIL`). Em `data/campaign.json` → `miniBosses` (e `boss` para a 30). Cargo, nome da regra e texto podem ser trocados à vontade. Chance de vitória de um bom jogador **com o kit inicial**: batalha 10 = 75%, 20 = 43%, 29 = 23%, 30 = 11%. Com deck melhorado sobe bastante.
+  - **10. Gerente regional / Meta batida:** o rival começa com $10.000. Deck de fracas e médias. Paga ×2.
+  - **20. Diretoria de RH / Banco de talentos:** o rival começa com 2 cartas a mais. Paga ×2,5.
+  - **29. Auditoria externa / Pente-fino:** $9.000 e 1 carta a mais, IA afiada, deck de médias e fortes. Paga ×3.
+  - **30. O Conselho / Voto de minerva:** começa com $10.000. Paga ×4.
+- [ ] **R3. Mais cartas únicas** (só 1 por deck). Hoje: Sorteio e Anderson. Sugestão pela força medida: **Matte** (limpa mão e mesa do rival), **Chat GPT** (2.850 de ataque), **Férias** e **Freela**. Também dá para pensar em Duda (63% de vitória quando está no deck) e Gustavo.
+- [ ] **R4. Empresas com padrão próprio** (#12). ⏸ 15/12: **guardado para o futuro** (pode desbalancear). A lista fica aqui para quando voltarmos a ela.
+  1. **MOCA-COLA:** tudo em ataque. Deck agressivo da Criação.
+  2. **MAÇÃ INC.:** cartas caras e poucas. Começa com +$1.000 ("premium").
+  3. **GUGOL:** "rastreamento": a primeira carta da sua mão fica revelada para a IA.
+  4. **AMASSOM:** "entrega expressa": compra 2 cartas no primeiro turno.
+  5. **MICROSOFRE:** "atualização obrigatória": a cada 6 turnos, ninguém usa efeito por um turno.
+  6. **NUNCABANK:** "juros": todo dano que você leva custa +$100.
+  7. **MORTO TELECOM:** "a ligação caiu": 1 em 5 ataques seus é cancelado.
+  8. **PETROBRASA:** deck de Externos e entidades, defesa alta.
+  9. **FACEBUG:** "privacidade zero": suas cartas viradas ficam visíveis para ele.
+  10. **IFOME:** deck de comida (Kit Kat, Pão com Requeijão, Fila das Marmitas): cura muito.
+
+### Para você criar (arte e texto)
+- [ ] **R5. Cartas que pagam com CAIXA** (#6): você vai pensar nas cartas.
+- [ ] **R6. Cartas de equipamento** (#19). Ficam presas a uma criatura e somem quando ela sai da mesa. Sugestões:
+  1. **Crachá de Diretor:** +500 de ataque. Se a criatura morrer, você perde $300.
+  2. **Cadeira Gamer Quebrada:** +800 de defesa, mas a criatura não ataca.
+  3. **Notebook com Bateria Viciada:** +700 de ataque. No começo do seu turno, 1 chance em 3 de desligar (vai para o Morto).
+  4. **Caneca "Melhor Chefe do Mundo":** efeitos do rival não escolhem esta criatura.
+  5. **Headset com Chiado:** ataca 2 vezes por turno, mas perde 400 de defesa.
+  6. **Fone com Cancelamento de Ruído:** imune a armadilhas.
+  7. **Vale-Refeição Vencido:** +300/+300. Quando sai da mesa, cura $500.
+  8. **Gravata de Clipe:** a primeira vez que esta criatura perderia um combate em pé, você não paga a diferença.
+- [ ] **R7. Cartas de ambiente** (#20). Valem para a mesa toda; entra uma, sai a anterior. Sugestões:
+  1. **Open Space sem Divisória:** todas as criaturas −200 de defesa; ataque direto +$200.
+  2. **Sala de Servidores Pegando Fogo:** a cada turno, a criatura mais forte de cada lado perde 200 de ataque.
+  3. **Home Office com Internet Ruim:** no começo do turno, 1 chance em 4 de não comprar carta.
+  4. **Sexta-feira, 17h:** ninguém invoca criatura com custo de sacrifício.
+  5. **Reunião que Podia Ser um E-mail:** o primeiro ataque de cada turno é cancelado.
+  6. **Copa com Micro-ondas Disputado:** quem tem mais criaturas na mesa ganha $100 por turno.
+  7. **Happy Hour Obrigatório:** todo mundo cura $200 por turno, mas criaturas deitadas perdem 300 de defesa.
+  8. **Elevador Parado:** ninguém traz carta de volta do Morto.
+
+### Para o final
+- [ ] **R8. Modo de jogo novo** (#17): combinado deixar para quando o jogo estiver fechado.
+
+### Já feito nesta rodada (para conferir no jogo)
+Cartas únicas (Sorteio e Anderson), fim do expediente (a partir do turno 24 a sala escurece e os dois perdem $100 por turno), aviso de dupla na mão, ata da partida em papel de impressora, currículo na prancheta da recepção, mini-chefes, falas do rival com gesto e câmera, e a partida guiada (Treino → "Primeira vez? Faça a partida guiada").
+
 ## A. Respostas rápidas (só me dizer no chat)
 - [x] **A1. Departamento da Duda Kiryu (BCB-018).** ✅ 19/11: **Atendimento**. O ícone de "carta com brilho" dela vira o ícone oficial do Atendimento.
 - [x] **A2. Nome das fontes.** ✅ 19/11: Apple Garamond (títulos e valores), Roboto (textos) e Helvena (destaque).

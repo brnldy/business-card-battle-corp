@@ -12,7 +12,7 @@ import * as C from './hud/components.js';
 import { cardFaceCanvas } from './textures.js';
 import { RULES_TEXT, DEPT } from './cardtext.js';
 import * as Meta from '../../src/meta/meta.ts';
-import { CAMPAIGN, tierOf } from '../../src/meta/campaign.ts';
+import { CAMPAIGN, tierOf, miniBossAt } from '../../src/meta/campaign.ts';
 
 const { META, DECK_RULES, RARITY_PT } = Meta;
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -42,7 +42,7 @@ const HTABS = {
   shop: ['tab', [['packs', 'Pacotes'], ['cards', 'Cartas'], ['decks', 'Decks'], ['look', 'Visual']]],
   duel: ['open', [['duel', 'Campanha'], ['training', 'Treino']]], training: ['open', [['duel', 'Campanha'], ['training', 'Treino']]],
   deck: ['tab', [['decks', 'Meus decks'], ['collection', 'Coleção']]],
-  profile: ['tab', [['card', 'Ficha'], ['history', 'Extrato']]],
+  profile: ['tab', [['card', 'Ficha'], ['cv', 'Currículo'], ['history', 'Extrato']]],
   missions: ['open', [['missions', 'Metas do dia'], ['achievements', 'Troféus']]], achievements: ['open', [['missions', 'Metas do dia'], ['achievements', 'Troféus']]],
 };
 /** lápis de editar (peça .ds-pencil): botão redondo com um lápis amarelo de escritório */
@@ -224,6 +224,7 @@ export class LobbyUI {
   open(id, opts = {}) {
     if (this._walking) return;
     if (id === 'settings') { sfx('nav'); this.ui.settings(); return; }
+    if (id === 'cv') { id = 'profile'; opts = { ...opts, tab: 'cv' }; } // a prancheta do balcão abre o currículo
     if (!TITLES[id]) return;
     sfx('nav'); this.panel = id; this.lobby.setHover(id); this.canvas.style.cursor = '';
     if (opts.tab) this.tab[id] = opts.tab;
@@ -392,6 +393,7 @@ export class LobbyUI {
       // duelo
       case 'duel': return this.startDuel(false);
       case 'train': return this.startDuel(true);
+      case 'tutorial': return this.startDuel('tutorial');
       // perfil
       case 'rename': return this.ui.nameEntry((n) => { save.rename(n); this.toast('Razão social alterada.', 'good'); }, save.company() ?? '');
       case 'wipe': return this.ui.confirm('Recomeçar do zero?', 'Coleção, decks, PATRIMÔNIO, histórico, conquistas e a campanha deste disquete serão apagados para sempre. As outras gavetas não mudam.', 'Apagar tudo', () => { this.forgetDecks(); this.resetFilters(); save.reset(); this.toast('Ficha cadastral apagada. Bem-vindo de novo.', 'bad'); }, 'Voltar', { tone: 'danger', kind: 'Empresa' });
@@ -413,7 +415,7 @@ export class LobbyUI {
   /** caminhando até a sala de reunião: a interface some aos poucos e ninguém abre janela no caminho */
   walking(on) { this._walking = on; this.root.classList.toggle('is-walking', on); this.lobby.setHover(null); }
   startDuel(training) {
-    if (!Meta.activeDeckValid(this.s)) { sfx('deny'); this.toast('Deck inválido. Arrume no arquivo.', 'bad'); return; }
+    if (training !== 'tutorial' && !Meta.activeDeckValid(this.s)) { sfx('deny'); this.toast('Deck inválido. Arrume no arquivo.', 'bad'); return; }
     this.panel = null; this.win.classList.add('hidden');
     this.actions.duel(training);
   }
@@ -446,7 +448,7 @@ export class LobbyUI {
     const buy = s.patrimonio >= p ? `Compre no botão da carta (${money(p)}).` : `Ela custa ${money(p)}: faltam ${money(p - s.patrimonio)} de PATRIMÔNIO.`;
     if (!own) return `Você ainda não tem esta carta. ${buy}`;
     if (cards.length >= DECK_RULES.size) return `O deck já tem ${DECK_RULES.size} cartas. Tire uma antes.`;
-    if (n >= DECK_RULES.maxCopies) return `Máximo de ${DECK_RULES.maxCopies} cópias por carta.`;
+    if (n >= Meta.maxCopiesOf(cardId)) return Meta.maxCopiesOf(cardId) === 1 ? 'Carta única: só 1 por deck.' : `Máximo de ${Meta.maxCopiesOf(cardId)} cópias por carta.`;
     if (n >= own) return `Você só tem ${own} cópia${own > 1 ? 's' : ''} desta carta. ${buy}`;
     return null;
   }
@@ -475,16 +477,16 @@ export class LobbyUI {
       this.toast(`<b>${nm}</b><span>comprada. ${esc(why)}</span>`, 'good', paid); return;
     }
     // fora do editor (loja ou coleção): diz que a carta não entrou em deck nenhum e oferece pôr no deck do duelo
-    this.toast(`<b>${nm}</b><span>${Math.min(Meta.owned(this.s, id), DECK_RULES.maxCopies)} de ${DECK_RULES.maxCopies} no arquivo</span>`, 'good', paid);
+    this.toast(`<b>${nm}</b><span>${Math.min(Meta.owned(this.s, id), Meta.maxCopiesOf(id))} de ${Meta.maxCopiesOf(id)} no arquivo</span>`, 'good', paid);
     if (this.detailId) this.detail(this.detailId);
   }
   /** vista de detalhe (uma só para Loja, Arquivo e pacote): a carta completa à esquerda e a ficha legível à direita */
   detail(id, buy = this.detailBuy) {
     if (!byId.has(id)) return;
     this.detailBuy = !!buy;
-    const price = Meta.priceOf(id), lack = price - this.s.patrimonio, full = Meta.owned(this.s, id) >= DECK_RULES.maxCopies;
+    const price = Meta.priceOf(id), lack = price - this.s.patrimonio, full = Meta.owned(this.s, id) >= Meta.maxCopiesOf(id);
     const action = !buy ? '' : full ? '<i class="ds-stamp ds-stamp--ok cd-full">Completa</i>' : lack > 0 ? `<button class="ds-btn ds-btn--primary" disabled>Faltam ${money(lack)}</button>` : `<button class="ds-btn ds-btn--primary" data-a="buy-card" data-id="${id}">Comprar por ${money(price)}</button>`;
-    const c = byId.get(id), s = this.s, fx = isFx(c), own = Math.min(Meta.owned(s, id), DECK_RULES.maxCopies), el = $('.lb-detail', this.root);
+    const c = byId.get(id), s = this.s, fx = isFx(c), own = Math.min(Meta.owned(s, id), Meta.maxCopiesOf(id)), el = $('.lb-detail', this.root);
     const kind = [KIND[c.kind], c.element, c.department ? `depto. ${DEPT[c.department] ?? c.department}` : ''].filter(Boolean).join(' / ');
     const stats = fx ? `<p class="cd-fx">${c.kind === 'effect_trap' ? 'Fica virada na mesa até disparar.' : c.durationTurns ? `Fica na mesa por ${c.durationTurns} turnos seus.` : 'Vale na hora e vai para o Morto.'}</p>`
       : `<dl class="cd-stats"><div><dt>Ataque</dt><dd>${money(c.atk)}</dd></div><div><dt>Defesa</dt><dd>${money(c.def)}</dd></div><div><dt>Custo</dt><dd>${c.cost ? `${c.cost} <small>sacrifício${c.cost > 1 ? 's' : ''}</small>` : '<small>grátis</small>'}</dd></div></dl>`;
@@ -497,7 +499,7 @@ export class LobbyUI {
           <div><h3 class="ds-title">${esc(c.name)}</h3><p class="cd-kind">${esc(kind)}</p></div>
           ${stats}
           <ul class="cd-rules">${(RULES_TEXT[id] ?? []).map(([n, t]) => `<li><b>${esc(n)}</b>${esc(t)}</li>`).join('') || '<li>Sem habilidade.</li>'}</ul>
-          <p class="cd-own"><span class="cd-pips">${Array.from({ length: DECK_RULES.maxCopies }, (_, k) => `<i class="${k < own ? 'on' : ''}"></i>`).join('')}</span>Você tem <b>${own} de ${DECK_RULES.maxCopies}</b></p><footer class="cd-foot"><button data-a="detail-close" class="ds-btn">Fechar <span class="ds-key">Esc</span></button>${action}</footer>
+          <p class="cd-own"><span class="cd-pips">${Array.from({ length: Meta.maxCopiesOf(id) }, (_, k) => `<i class="${k < own ? 'on' : ''}"></i>`).join('')}</span>Você tem <b>${own} de ${Meta.maxCopiesOf(id)}</b></p><footer class="cd-foot"><button data-a="detail-close" class="ds-btn">Fechar <span class="ds-key">Esc</span></button>${action}</footer>
         </div>
       </section></div>`;
     const was = !el.classList.contains('hidden'); el.classList.remove('hidden'); if (!was) sfx('nav'); ($('[data-a="buy-card"]', el) ?? $('[data-a="detail-close"]', el)).focus({ preventScroll: true });
@@ -550,7 +552,7 @@ export class LobbyUI {
   }
   /** − e + de uma carta no deck. O + vira compra (com o preço) quando a próxima cópia ainda não é sua; slim = sem preço (lista) */
   stepper(s, cards, id, inDeck, slim = false) {
-    const max = DECK_RULES.maxCopies, own = Meta.owned(s, id), p = Meta.priceOf(id), nm = esc(byId.get(id).name);
+    const max = Meta.maxCopiesOf(id), own = Meta.owned(s, id), p = Meta.priceOf(id), nm = esc(byId.get(id).name);
     const full = cards.length >= DECK_RULES.size, buy = inDeck >= Math.min(own, max) && own < max && inDeck < max;
     const why = inDeck >= max ? `Máximo de ${max} cópias por carta` : full ? `O deck já tem ${DECK_RULES.size} cartas` : null;
     if (!own && !inDeck) return p > s.patrimonio ? `<button class="ds-price" disabled title="Faltam ${money(p - s.patrimonio)}">${money(p)}</button>`
@@ -566,7 +568,7 @@ export class LobbyUI {
   }
   /** três casas por carta: cheia = no deck; contorno = você tem e está livre; tracejada = não tem; vermelha = o deck usa uma que você não tem */
   copiesIn(s, id, inDeck) {
-    const max = DECK_RULES.maxCopies, has = Meta.owned(s, id), own = Math.min(has, max);
+    const max = Meta.maxCopiesOf(id), has = Meta.owned(s, id), own = Math.min(has, max);
     const cls = (k) => (k < inDeck ? (k < own ? 'is-on' : 'is-lack') : k < own ? 'is-own' : '');
     return `<span class="ds-copies" role="img" aria-label="${inDeck} no deck, você tem ${has}" title="${inDeck} no deck, você tem ${has}">${Array.from({ length: max }, (_, k) => `<i class="${cls(k)}"></i>`).join('')}</span>`;
   }
@@ -644,10 +646,10 @@ export class LobbyUI {
     if (!list.some((c) => c.id === this.alSel)) this.alSel = list[0]?.id ?? null;
     this.alView = null;
     const item = (c) => {
-      const own = Math.min(Meta.owned(s, c.id), max), sel = c.id === this.alSel, nm = esc(c.name);
+      const own = Math.min(Meta.owned(s, c.id), Meta.maxCopiesOf(c.id)), sel = c.id === this.alSel, nm = esc(c.name);
       return `<article class="al-item sc-item--${Meta.rarityOf(c.id)} ${sel ? 'is-sel' : ''} ${own ? '' : 'is-missing'}" data-show="${c.id}">
-        <button class="ds-slot ${own ? 'is-filled' : ''}" data-a="al-pick" data-id="${c.id}" aria-pressed="${sel}" aria-label="${nm}: você tem ${own} de ${max}">${own ? `${mini(c.id)}<i class="ds-slot__corners" aria-hidden="true"></i>` : `<span class="ds-slot__no">Nº ${c.id.slice(4)}</span><span class="ds-slot__name">${nm}</span>`}</button>
-        <div class="sc-meta al-meta">${copies(own)}${own ? '' : '<em class="al-miss">Falta</em>'}</div></article>`;
+        <button class="ds-slot ${own ? 'is-filled' : ''}" data-a="al-pick" data-id="${c.id}" aria-pressed="${sel}" aria-label="${nm}: você tem ${own} de ${Meta.maxCopiesOf(c.id)}">${own ? `${mini(c.id)}<i class="ds-slot__corners" aria-hidden="true"></i>` : `<span class="ds-slot__no">Nº ${c.id.slice(4)}</span><span class="ds-slot__name">${nm}</span>`}</button>
+        <div class="sc-meta al-meta">${copies(own, Meta.maxCopiesOf(c.id))}${own ? '' : '<em class="al-miss">Falta</em>'}</div></article>`;
     };
     return `<div class="sc al">
       <section class="sc-shelf">${this.vTools(s, list.length, { count: `<b class="al-count">${Meta.distinctOwned(s)} de ${CARDS.length}</b>` })}
@@ -672,7 +674,7 @@ export class LobbyUI {
     const rows = GROUPS.map(([title, test]) => {
       const g = [...counts.entries()].filter(([id]) => test(byId.get(id))); if (!g.length) return '';
       return `<li class="ed-group"><span>${title}</span><em>${g.reduce((a, [, k]) => a + k, 0)}</em></li>${g.map(([id, k]) => {
-        const has = Meta.owned(s, id), short = k > Math.min(has, max), nm = esc(byId.get(id).name), isNew = fresh?.has(id);
+        const has = Meta.owned(s, id), short = k > Math.min(has, Meta.maxCopiesOf(id)), nm = esc(byId.get(id).name), isNew = fresh?.has(id);
         return `<li class="ed-row ${short ? 'is-short' : ''}" data-card="${id}"><b>${k}×</b><span class="ed-row__name" title="${nm}">${nm}</span>${isNew ? '<i class="ed-new">nova</i>' : ''}${short ? `<i class="ed-warn">tem ${has}</i>` : ''}${this.stepper(s, d.cards, id, k, true)}</li>`;
       }).join('')}`;
     }).join('');
@@ -798,8 +800,8 @@ export class LobbyUI {
     const name = c.order[st], losses = cleared ? 0 : s.stats.rivals[name]?.l ?? 0;
     const day = (i) => {
       const r = c.order[i], done = i < c.stage, cur = !cleared && i === c.stage, last = i === N - 1, shown = done || cur || last;
-      const tip = done ? `${r}: reunião fechada` : cur ? `${r}: próxima reunião` : last ? `${r}: chefe final` : 'Ainda em sigilo';
-      return `<li class="ds-agenda__day ${done ? 'is-done' : cur ? 'is-cur' : ''} ${last ? 'is-boss' : ''}" title="${esc(tip)}"><i>${String(i + 1).padStart(2, '0')}</i>${shown ? `<b>${esc(r)}</b>` : ''}${done ? '<s aria-hidden="true"></s>' : ''}</li>`;
+      const mb = miniBossAt(i), tip = done ? `${r}: reunião fechada` : cur ? `${r}: próxima reunião${mb ? ` (mini-chefe: ${mb.title})` : ''}` : last ? `${r}: chefe final` : mb ? `Mini-chefe: ${mb.title}` : 'Ainda em sigilo';
+      return `<li class="ds-agenda__day ${done ? 'is-done' : cur ? 'is-cur' : ''} ${last ? 'is-boss' : mb ? 'is-mini' : ''}" title="${esc(tip)}"><i>${String(i + 1).padStart(2, '0')}</i>${shown ? `<b>${esc(r)}</b>` : ''}${done ? '<s aria-hidden="true"></s>' : ''}</li>`;
     };
     const days = (from, to) => Array.from({ length: to - from + 1 }, (_, k) => day(from + k)).join('');
     const label = (t, ti) => `<li class="ds-agenda__tier ${!cleared && (tier === ti || (boss && ti === 2)) ? 'is-on' : ''}" style="grid-row: ${ti * 2 + 1} / span 2"><span>${esc(t.name)}</span><b>×${String(t.reward).replace('.', ',')}</b></li>`;
@@ -809,11 +811,12 @@ export class LobbyUI {
       <ol class="ds-agenda__grid">${CAMPAIGN.tiers.map((t, ti) => label(t, ti) + days(t.from - 1, ti === 2 ? N - 1 : t.to - 1)).join('')}</ol>
       ${cleared ? '<i class="ds-stamp ds-stamp--ok ds-agenda__stamp">Campanha concluída</i>' : ''}
     </section>`;
-    const pay = cleared ? '×1' : boss ? `×${CAMPAIGN.boss.reward}` : `×${String(CAMPAIGN.tiers[tier].reward).replace('.', ',')}`;
+    const mini = !cleared && !boss ? miniBossAt(st) : null, rule = boss ? CAMPAIGN.boss : mini;
+    const pay = cleared ? '×1' : boss ? `×${CAMPAIGN.boss.reward}` : `×${String((mini ?? CAMPAIGN.tiers[tier]).reward).replace('.', ',')}`;
     const card = this.invite({
       bar: 'Convocação', tag: cleared ? 'Reunião livre' : `Reunião ${st + 1} de ${N}`, boss, ok: Meta.activeDeckValid(s),
-      label: cleared ? 'Campanha concluída' : boss ? 'Chefe final' : esc(CAMPAIGN.tiers[tier].name), name: cleared ? 'Qualquer empresa' : name,
-      line: cleared ? 'Paga, mas não avança na agenda.' : '',
+      label: cleared ? 'Campanha concluída' : boss ? 'Chefe final' : mini ? `Mini-chefe / ${esc(mini.title)}` : esc(CAMPAIGN.tiers[tier].name), name: cleared ? 'Qualquer empresa' : name,
+      line: cleared ? 'Paga, mas não avança na agenda.' : rule?.rule ? `<b>${esc(rule.rule)}:</b> ${esc(rule.text)}` : '',
       mid: `<dl class="ds-file__stats ds-file__stats--2"><div><dt>Vitória paga</dt><dd>${pay} <small>do caixa</small></dd></div>${cleared ? `<div><dt>Reuniões fechadas</dt><dd>${N} <small>de ${N}</small></dd></div>` : `<div><dt>Derrotas aqui</dt><dd>${losses}</dd></div>`}</dl>`,
       act: ['duel', cleared ? 'Reunião livre' : boss ? 'Enfrentar o Conselho' : 'Entrar na reunião'],
     });
@@ -833,7 +836,7 @@ export class LobbyUI {
     const card = this.invite({
       bar: 'Ordem de treino', tag: 'Sem valer', ok: Meta.activeDeckValid(s), label: 'Treino com', name: 'Estagiário',
       line: 'Ele <span class="ds-hl">erra de propósito</span>. Bom para testar um deck.',
-      mid: `<div class="tw-no"><span class="ds-formlabel">Esta partida não vale</span><ul>${no('Patrimônio')}${no('Metas')}${no('Troféus')}${no('Histórico')}</ul></div>`,
+      mid: `<div class="tw-no"><span class="ds-formlabel">Esta partida não vale</span><ul>${no('Patrimônio')}${no('Metas')}${no('Troféus')}${no('Histórico')}</ul></div><p class="tw-tut"><button class="ds-btn ds-btn--link" data-a="tutorial">Primeira vez? Faça a partida guiada</button></p>`,
       act: ['train', 'Treinar com ele'],
     });
     return `<div class="cg">${desk}${card}</div>`;
@@ -870,14 +873,14 @@ export class LobbyUI {
   /** cartas avulsas: a vitrine em grade à esquerda e, à direita, sempre a ficha de uma carta (a apontada; sem apontar, a escolhida) */
   vShopCards(s) {
     const max = DECK_RULES.maxCopies, f = (this.shF ??= 'miss');
-    const list = CARDS.filter((c) => f === 'all' || Meta.owned(s, c.id) < max);
+    const list = CARDS.filter((c) => f === 'all' || Meta.owned(s, c.id) < Meta.maxCopiesOf(c.id));
     if (!list.some((c) => c.id === this.scSel)) this.scSel = list[0]?.id ?? null;
     this.scView = null;
     const item = (c) => {
-      const own = Math.min(Meta.owned(s, c.id), max), full = own >= max, p = Meta.priceOf(c.id), poor = p > s.patrimonio;
+      const own = Math.min(Meta.owned(s, c.id), Meta.maxCopiesOf(c.id)), full = own >= Meta.maxCopiesOf(c.id), p = Meta.priceOf(c.id), poor = p > s.patrimonio;
       return `<article class="sc-item sc-item--${Meta.rarityOf(c.id)} ${full ? 'is-full' : ''} ${c.id === this.scSel ? 'is-sel' : ''}" data-show="${c.id}">
-        <button class="sc-card" data-a="sc-pick" data-card="${c.id}" aria-pressed="${c.id === this.scSel}" aria-label="${esc(c.name)}: você tem ${own} de ${max}">${mini(c.id)}</button>
-        <div class="sc-meta">${copies(own)}${full ? '<em class="sc-done">Completa</em>' : `<button class="ds-price sc-buy ${poor ? 'is-poor' : ''}" data-a="buy-card" data-id="${c.id}" ${poor ? `disabled title="Faltam ${money(p - s.patrimonio)}"` : `title="Comprar ${esc(c.name)}"`}>${money(p)}</button>`}</div></article>`;
+        <button class="sc-card" data-a="sc-pick" data-card="${c.id}" aria-pressed="${c.id === this.scSel}" aria-label="${esc(c.name)}: você tem ${own} de ${Meta.maxCopiesOf(c.id)}">${mini(c.id)}</button>
+        <div class="sc-meta">${copies(own, Meta.maxCopiesOf(c.id))}${full ? '<em class="sc-done">Completa</em>' : `<button class="ds-price sc-buy ${poor ? 'is-poor' : ''}" data-a="buy-card" data-id="${c.id}" ${poor ? `disabled title="Faltam ${money(p - s.patrimonio)}"` : `title="Comprar ${esc(c.name)}"`}>${money(p)}</button>`}</div></article>`;
     };
     return `<div class="sc">
       <section class="sc-shelf">
@@ -891,7 +894,7 @@ export class LobbyUI {
   /** ficha da carta (peça .ds-cardfile): o único lugar com o texto completo (R6). Topo calmo (foto pequena, nome e uma
    *  linha de categorias), atributos numa faixa, regras e, no pé, as cópias junto da ação. compact = destaque do editor */
   scFile(id, mode = true, { compact = false, inDeck = null } = {}) {
-    const c = byId.get(id), s = this.s, fx = isFx(c), max = DECK_RULES.maxCopies, own = Math.min(Meta.owned(s, id), max), price = Meta.priceOf(id), lack = price - s.patrimonio;
+    const c = byId.get(id), s = this.s, fx = isFx(c), max = Meta.maxCopiesOf(id), own = Math.min(Meta.owned(s, id), max), price = Meta.priceOf(id), lack = price - s.patrimonio;
     const kinds = [KIND[c.kind], c.element, c.department ? `Depto. ${DEPT[c.department] ?? c.department}` : ''].filter(Boolean), kind = kinds.join(' / ');
     const stats = fx ? `<p class="${compact ? 'ds-cardfile__fx' : 'ds-file__fx'}">${c.kind === 'effect_trap' ? 'Fica virada na mesa até disparar.' : c.durationTurns ? `Fica na mesa por ${c.durationTurns} turnos seus.` : 'Vale na hora e vai para o Morto.'}</p>`
       : `<dl class="${compact ? 'ds-cardfile__stats' : 'ds-file__stats'}"><div><dt>Ataque</dt><dd>${money(c.atk)}</dd></div><div><dt>Defesa</dt><dd>${money(c.def)}</dd></div><div><dt>Custo</dt><dd>${c.cost ? `${c.cost} <small>sacrif.</small>` : '<small>grátis</small>'}</dd></div></dl>`;
@@ -905,7 +908,7 @@ export class LobbyUI {
           : `<div class="ds-file__top"><figure class="ds-photo"><i class="ds-clip"></i><img src="${photoUrl(id)}" alt=""></figure><div><h3 class="ds-title">${esc(c.name)}</h3><p class="ds-file__kind">${kinds.map((k) => `<span>${esc(k)}</span>`).join('')}</p></div></div>`}
         ${stats}
         <ul class="ds-file__rules">${(RULES_TEXT[id] ?? []).map(([n, t]) => `<li><b>${esc(n)}</b>${esc(t)}</li>`).join('') || '<li>Sem habilidade.</li>'}</ul>
-        <footer class="ds-cardfile__foot"><span class="ds-cardfile__own">${copies(own)}<span>${own$}</span></span>${mode ? action : ''}</footer>
+        <footer class="ds-cardfile__foot"><span class="ds-cardfile__own">${copies(own, max)}<span>${own$}</span></span>${mode ? action : ''}</footer>
       </div></section>`;
   }
   /** vitrine com ficha ao lado (Cartas, Decks, Visual, Troféus): o que fica na ficha sem nada apontado e como desenhar cada item */
@@ -1100,8 +1103,8 @@ export class LobbyUI {
   }
   // ───────── recepção: perfil da empresa ─────────
   vProfile(s) {
-    const t = (this.tab.profile = ['card', 'history'].includes(this.tab.profile) ? this.tab.profile : 'card');
-    return t === 'history' ? this.vLedger(s) : this.vCharter(s);
+    const t = (this.tab.profile = ['card', 'cv', 'history'].includes(this.tab.profile) ? this.tab.profile : 'card');
+    return t === 'history' ? this.vLedger(s) : t === 'cv' ? this.vCV(s) : this.vCharter(s);
   }
   /** Ficha: o contrato social (peça .ds-charter) e, ao lado, os indicadores */
   vCharter(s) {
@@ -1124,6 +1127,44 @@ export class LobbyUI {
         <footer class="ds-file__foot pf-foot"><div class="fd-minor"><button class="ds-btn ds-btn--link pf-wipe" data-a="wipe">Recomeçar do zero</button></div></footer>
       </div></section>`;
     return `<div class="sc pf">${charter}${file}</div>`;
+  }
+  /** Currículo: folha datilografada com as estatísticas acumuladas da carreira (15/12/2026) */
+  vCV(s) {
+    const st = s.stats, c = s.campaign, n = (v) => (v ?? 0).toLocaleString('pt-BR'), nm = (id) => (id ? byId.get(id)?.name.split(',')[0] ?? id : null);
+    const top = (rec) => Object.entries(rec ?? {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])[0] ?? null;
+    const fav = Meta.favoriteCard(s), mvp = top(st.dmgBy), killer = top(st.killsBy);
+    const beaten = Object.values(st.rivals ?? {}).filter((r) => r.w > 0).length;
+    const d = new Date(save.founded() ?? Date.now()), p2 = (x) => String(x).padStart(2, '0');
+    const li = (k, v) => `<li><span>${k}</span><i></i><b>${v}</b></li>`;
+    const sec = (t, items) => { const body = items.filter(Boolean).join(''); return body ? `<h4>${t}</h4><ul>${body}</ul>` : ''; };
+    const none = !st.games, tn = (v) => `${v} turno${v === 1 ? '' : 's'}`;
+    return `<div class="sc cv"><article class="cv-sheet">
+      <header class="cv-head"><h3>Curriculum Vitae</h3>
+        <p><b>${esc(this.company())}</b><span>Empresa fundada em ${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()}</span><span>Pretensão salarial: ${money(s.patrimonio)} (patrimônio atual)</span></p></header>
+      ${none ? '<p class="cv-none">Sem experiência profissional. Jogue a primeira reunião para preencher o currículo.</p>' : `
+      ${sec('Experiência', [
+        li('Reuniões', n(st.games)), li('Vitórias / derrotas / empates', `${n(st.wins)} / ${n(st.losses)} / ${n(st.draws)}`), li('Aproveitamento', `${Meta.winRate(s)}%`),
+        li('Campanha', c.cleared ? 'concluída, O Conselho caiu' : `reunião ${Math.min(c.stage + 1, CAMPAIGN.length)} de ${CAMPAIGN.length}`),
+        li('Empresas vencidas', `${beaten} de ${CAMPAIGN.length}`), li('Melhor sequência', n(st.bestStreak)),
+        st.quickestWin ? li('Vitória mais rápida', tn(st.quickestWin)) : '', st.longest ? li('Reunião mais longa', tn(st.longest)) : '',
+        st.games ? li('Média por reunião', tn(Math.round((st.turns ?? 0) / st.games))) : '',
+      ])}
+      ${sec('Competências', [
+        fav ? li('Carta mais usada', `${esc(nm(fav))} (${n(st.plays[fav])}x)`) : '',
+        mvp ? li('Carta que mais rendeu', `${esc(nm(mvp[0]))} (${money(mvp[1])})`) : '',
+        killer ? li('Carta que mais derrubou', `${esc(nm(killer[0]))} (${n(killer[1])})`) : '',
+        li('Invocações', n(st.summons)), li('Efeitos usados', n(st.effects)), st.trapsHit ? li('Armadilhas que pegaram', n(st.trapsHit)) : '',
+        st.coins ? li('Moedas do Bruno', `${n(st.coins)} (${n(st.coinWins)} coroa)`) : '',
+      ])}
+      ${sec('Resultados', [
+        li('Dano causado', money(st.totalDamage)), li('Maior golpe', money(st.biggestHit)),
+        li('Criaturas derrubadas', n(st.kills)), li('Criaturas perdidas', n(st.lost)),
+        li('Dano sofrido', money(st.taken)), st.biggestTaken ? li('Maior prejuízo', `${money(st.biggestTaken)}${nm(st.biggestTakenBy) ? ` (${esc(nm(st.biggestTakenBy))})` : ''}`) : '',
+        st.healed ? li('Caixa recuperado', money(st.healed)) : '', st.overtime ? li('Horas extras pagas', money(st.overtime)) : '',
+        li('Já faturou', money(st.earned)), li('Pacotes abertos', n(st.packs)), st.recycled ? li('Cartas trituradas', n(st.recycled)) : '',
+      ])}`}
+      <footer class="cv-foot"><span>Referências: disponíveis mediante solicitação.</span><span>Disponibilidade: imediata, inclusive fins de semana.</span></footer>
+    </article></div>`;
   }
   /** Extrato: o histórico impresso no formulário contínuo e, ao lado, o placar por empresa */
   vLedger(s) {

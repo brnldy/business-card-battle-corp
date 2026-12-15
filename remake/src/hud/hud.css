@@ -187,6 +187,7 @@
 .h-chip__seg.is-up { color: var(--h-go); } .h-chip__seg.is-on.is-up { background: #d2f5dc; color: var(--h-go-ink); }
 .h-chip__seg.is-down { color: #ff8f86; } .h-chip__seg.is-on.is-down { background: #fbd9d4; color: var(--h-stop-ink); }
 .h-chip__flag { display: inline-flex; align-items: center; gap: 3px; padding: 5px 6px; background: var(--h-term-2); color: var(--h-warn); font-size: var(--t-sm); } .h-chip__flag .h-ico { width: 12px; height: 12px; }
+.h-chip--duo .h-chip__seg { background: #f2e6c4; color: #2a2118; font-weight: 600; letter-spacing: 0.02em; } .h-chip--duo b { color: #a3241a; margin-right: 3px; font-weight: 700; }
 .h-chip--trap .h-chip__seg { background: #6d1410; color: #ffd9d4; } .h-chip--note .h-chip__seg { background: var(--h-sage); color: var(--h-t1); }
 .h-chip--pile .h-chip__seg { background: rgba(8, 18, 23, 0.8); color: var(--h-t2); font-size: var(--t-sm); } .h-chip--pile b { color: var(--h-t1); font-weight: 400; }
 
@@ -309,3 +310,10 @@ body.theme-buckshot :is(.h-turn__who, .h-folder__value, .h-banner__title) { text
 .h-slot--coach.is-turn .h-coach::after { display: block; right: -6px; top: 30px; }
 .h-slot--coach.is-sheet .h-coach::after { display: block; left: -6px; top: calc(50% - 6px); }
 .h-slot--coach.is-menu .h-coach::after { display: block; left: calc(50% - 6px); bottom: -6px; }
+
+/* balão de fala do rival (falas.js, 15/12/2026): papelzinho amarelado ao lado do rosto dele, com a ponta saindo da boca */
+.h-speech { position: absolute; transform: translate(-100%, -50%) scale(0.9); transform-origin: 100% 50%; max-width: 230px; padding: 7px 11px 8px; background: #efe6cc; color: #21180f; border: 1.5px solid #21180f; border-radius: 3px;
+  box-shadow: 3px 4px 0 rgba(0, 0, 0, 0.45); font: 600 13px/1.3 'Courier New', ui-monospace, monospace; letter-spacing: 0.01em; opacity: 0; pointer-events: none; transition: opacity 0.22s, transform 0.22s var(--h-ease); white-space: normal; text-align: left; }
+.h-speech::after { content: ''; position: absolute; right: -8px; top: 50%; width: 12px; height: 12px; margin-top: -6px; background: #efe6cc; border: solid #21180f; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg) skew(12deg, 12deg); }
+.h-speech.is-on { opacity: 1; transform: translate(-100%, -50%) scale(1); }
+.h-speech span { display: block; min-height: 1.3em; }

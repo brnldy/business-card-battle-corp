@@ -531,6 +531,15 @@ export function buildLobby() {
     flick.push({ set: (k) => { screen.material.color.setScalar(0.6 + 0.4 * k); }, rate: 1.1, seed: 63 });
     spot(WARM, 38, 3.2, 3.15, 0.4, 3.8, 0.9, -1.0, 0.55, true);
     hotspot('profile', 'Recepção', 'Perfil da empresa', g, { hit: [1.9, 1.75, 1.0, 0, 0.88, 0], anchor: [0, 1.8, 0.1], light: l, lit: 2.6 });
+    // Currículo (15/12/2026): prancheta com o CV em cima do balcão; tem prioridade sobre o balcão no clique
+    const cvg = new THREE.Group(); at(cvg, 3.8, 0, -1.0); cvg.rotation.y = -0.5;
+    const board = at(box(0.3, 0.012, 0.4, M(0x6b4a2c, { map: woodTexture(), emissive: 0x000000 })), 0.08, 1.085, 0.12); board.rotation.y = -0.22; cvg.add(board);
+    const sheet = plane(0.26, 0.34, M(0xffffff, { map: posterTexture([['CURRICULUM', 15, 700], ['VITAE', 15, 700], ['', 2], ['______', 12], ['______', 12], ['______', 12], ['______', 12]], '#e4dcc0'), emissive: 0x000000 }));
+    sheet.rotation.set(-Math.PI / 2, 0, -0.22); at(sheet, 0.08, 1.093, 0.135); cvg.add(sheet);
+    const clip = at(box(0.11, 0.025, 0.04, new THREE.MeshStandardMaterial({ color: 0x9a978c, metalness: 0.8, roughness: 0.4, emissive: 0x000000 })), 0.04, 1.1, -0.04); clip.rotation.y = -0.22; cvg.add(clip);
+    const cvl = new THREE.PointLight(0xffe2a8, 0, 1.4, 1.8); at(cvl, 0.08, 1.45, 0.2); cvg.add(cvl);
+    hotspot('cv', 'Currículo', 'Suas estatísticas', cvg, { hit: [0.46, 0.2, 0.5, 0.08, 1.1, 0.12], anchor: [0.08, 1.3, 0.12], light: cvl, lit: 2.2 });
+    hot[hot.length - 1].hit.userData.pri = 1;
   }
   // papéis pelo chão, caixas empilhadas, extintor no canto: o escritório foi largado às pressas
   for (let i = 0; i < 16; i++) { const p = plane(0.21, 0.3, M(0xcfc8ac, { map: paperTexture(true, 20 + (i % 4)) })); p.rotation.x = -Math.PI / 2; p.rotation.z = hash(i, 1, 70) * 6; at(p, (hash(i, 2, 70) - 0.5) * 9.5, 0.012 + i * 0.0006, -3.6 + hash(i, 3, 70) * 5.2); p.receiveShadow = true; add(p); }
@@ -583,7 +592,7 @@ export function buildLobby() {
     /** id da área sob o cursor (x, y de 0 a 1 na tela) ou null */
     pick(mx, my) {
       ndc.set(mx * 2 - 1, -(my * 2 - 1)); ray.setFromCamera(ndc, camera);
-      const h = ray.intersectObjects(hits, false)[0];
+      const hs = ray.intersectObjects(hits, false), h = hs.find((x) => x.object.userData.pri) ?? hs[0];
       return h ? h.object.userData.hot : null;
     },
     setHover(id) { hoverId = id; },

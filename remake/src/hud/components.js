@@ -249,6 +249,7 @@ export function chip(c) {
     const seg = (icon, v, on, t) => `<span class="${cx('h-chip__seg', on && 'is-on', t && `is-${t}`)}">${ICON[icon]}${fmt(v)}${t === 'up' ? '<i>▲</i>' : t === 'down' ? '<i>▼</i>' : ''}</span>`;
     return `<div class="h-chip">${seg('atk', c.atk, c.mode === 'ATK', c.atkTone)}${seg('def', c.def, c.mode === 'DEF', c.defTone)}${c.locked ? `<span class="h-chip__flag">${ICON.lock}travada</span>` : ''}${c.multi ? `<span class="h-chip__flag" title="Pode atacar 2 vezes por turno">ataca 2×</span>` : ''}</div>`;
   }
+  if (c.kind === 'duo') return `<div class="h-chip h-chip--duo" title="Esta carta combina com outra em jogo"><span class="h-chip__seg"><b>♥</b> dupla · ${esc(c.name)}</span></div>`;
   if (c.kind === 'fog') return `<div class="h-chip h-chip--trap"><span class="h-chip__seg">? na fumaça</span></div>`;
   if (c.kind === 'trap') return `<div class="h-chip h-chip--trap"><span class="h-chip__seg">${ICON.trap}${c.kept ? 'efeito guardado' : c.mine ? 'sua armadilha' : 'virada'}</span></div>`;
   if (c.kind === 'duration') return `<div class="h-chip h-chip--note"><span class="h-chip__seg">${ICON.clock}${c.turns} turno${c.turns > 1 ? 's' : ''}</span></div>`;
@@ -268,9 +269,9 @@ export function ticker({ text, who = 'me', tone }) {
 // dica de primeira vez — props: { title, html, step, of, anchor }
 export function coach(p) {
   return `<div class="${cx('h-coach', p.anchor && `h-coach--${p.anchor}`)}" role="dialog">
-    <header class="h-coach__head"><span class="h-cap">${p.of ? `Dica ${p.step} de ${p.of}` : 'Dica'}</span>${p.title ? `<h4>${esc(p.title)}</h4>` : ''}</header>
+    <header class="h-coach__head"><span class="h-cap">${p.guide ? `Partida guiada · passo ${p.step} de ${p.of}` : p.of ? `Dica ${p.step} de ${p.of}` : 'Dica'}</span>${p.title ? `<h4>${esc(p.title)}</h4>` : ''}</header>
     <div class="h-coach__body">${p.html}</div>
-    <footer class="h-coach__foot">${button({ act: 'tips-off', label: 'Desligar dicas', tone: 'ghost', size: 'sm' })}${button({ act: 'tips-ok', label: 'Entendi', tone: 'primary', size: 'sm' })}</footer>
+    ${p.guide ? '' : `<footer class="h-coach__foot">${button({ act: 'tips-off', label: 'Desligar dicas', tone: 'ghost', size: 'sm' })}${button({ act: 'tips-ok', label: 'Entendi', tone: 'primary', size: 'sm' })}</footer>`}
   </div>`;
 }
 export function topbar({ logOn, muted }) {

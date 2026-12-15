@@ -19,6 +19,9 @@ import { CardFX } from './cardfx.js';
 import { RIVAL_LOOKS } from './scene.js';
 import { FrostScreen } from './frost.js';
 import { zoomCard, isZoomClick } from './zoom.js';
+import { duoHints } from './duos.js';
+import { FALAS, INTERVALO } from './falas.js';
+import { TUTORIAL, stepActions, matchesStep } from '../../src/meta/tutorial.ts';
 
 const ME = 0, OP = 1;
 const C_money = (n) => `$ ${Math.round(n).toLocaleString('pt-BR')}`;
@@ -52,7 +55,8 @@ export class Duel {
     this.slotGlow = new THREE.Mesh(glowGeo, glowMaterial()); this.slotGlow.rotation.x = -Math.PI / 2; this.slotGlow.position.y = 0.006; this.slotGlow.visible = false; this.slotGlow.layers.set(LAYER.GLOW);
     this.slotGlow.material.uniforms.uAspect.value = CARD.w / CARD.h; this.R.scene.add(this.slotGlow);
     this.buildArrow(); this.buildCoin(); this.fx = new CardFX(this); this.frost = new FrostScreen(this.gfx);
-    this.oppMood = 0; this.oppGlitch = 0; this.oppTalk = 0; this.oppNod = 0; this.blinkT = 2;
+    this.oppMood = 0; this.oppGlitch = 0; this.oppTalk = 0; this.oppNod = 0; this.oppShake = 0; this.blinkT = 2;
+    this.talkK = 0; this.talk = null; // fala do rival em curso (balão, câmera e gesto)
     this.bindInput();
   }
 
@@ -64,33 +68,44 @@ export class Duel {
     this.clearCards(); this.fx.clear(); this.frost.clear();
     this.ui.gameOver(null); this.ui.hud(true); this.ui.clearLog();
     this.training = !!opts.training;
+    // partida guiada: roteiro de jogadas (os seus passos só liberam a jogada certa; o rival segue o roteiro)
+    this.tut = opts.tutorial ? { steps: TUTORIAL.steps, i: 0 } : null; this.ui.guiding = !!this.tut;
     this.plan = this.training ? null : opts.plan ?? null;
-    const rival = this.training ? 'ESTAGIÁRIO' : this.plan?.name ?? RIVALS[Math.floor(Math.random() * RIVALS.length)];
+    const rival = this.tut ? TUTORIAL.rival : this.training ? 'ESTAGIÁRIO' : this.plan?.name ?? RIVALS[Math.floor(Math.random() * RIVALS.length)];
     this.names = [save.company() ?? 'SUA EMPRESA', rival];
-    const { state, events, seed } = createGame(this.names, { myDeck: opts.deck ?? null, rivalPool: opts.pool ?? null, rivalDeck: this.plan?.deck ?? null });
+    const { state, events, seed } = this.tut
+      ? createGame(this.names, { myDeck: TUTORIAL.decks[0], rivalDeck: TUTORIAL.decks[1], script: { seed: TUTORIAL.seed, caixa: TUTORIAL.caixa } })
+      : createGame(this.names, { myDeck: opts.deck ?? null, rivalPool: opts.pool ?? null, rivalDeck: this.plan?.deck ?? null, special: this.plan?.special ?? null });
     // acompanha o que o jogador faz (metas, conquistas, estatísticas) e veste as cartas dele com o verso escolhido
     this.tracker = newTracker(state, ME); track(this.tracker, events, state);
     const look = save.get().cosmetics; this.myBack = backTexture(look.back, look.logo);
     { const m = this.R.decks[ME].material[2]; m.map = this.myBack; m.emissiveMap = this.myBack; m.needsUpdate = true; }
     this.seed = seed; // protocolo da partida (devtools: copiar estado)
     this.state = state; this.legal = []; this.sel = null; this.over = false; this.closed = false; this.started = false; this.active = true; this.busy = true;
-    this.caixaShown = [RULES.STARTING_CAIXA, RULES.STARTING_CAIXA];
+    this.caixaShown = [state.players[0].caixa, state.players[1].caixa]; // mini-chefes começam com mais CAIXA
+    this.caixaMax = this.caixaShown.map((v) => Math.max(v, RULES.STARTING_CAIXA));
     this.deckShown = [RULES.DECK_SIZE, RULES.DECK_SIZE];
     this.R.opp.face.uDead.value = 0; this.R.opp.face.uOn.value = 1; this.oppMood = 0;
     this.gfx.u.uFade.value = 0; this.lampOn = 1;
     // o rival da mesa é sorteado a cada partida: o cabeça de monitor ou uma das 7 pessoas (scene.js → RIVAL_LOOKS)
     const looks = Object.keys(RIVAL_LOOKS); this.R.setRivalLook(looks[Math.floor(Math.random() * looks.length)]);
-    setMusicMode(this.plan?.boss ? 'boss' : 'duel'); this.R.setBadge(rival);
+    const sp = this.plan && !this.plan.free ? this.plan.special : null;
+    setMusicMode(this.plan?.boss || sp ? 'boss' : 'duel'); this.R.setBadge(rival);
+    this.R.setCouncil?.(!!this.plan?.boss); // batalha 30: os quatro conselheiros em pé atrás dele
     const where = this.plan ? (this.plan.free ? 'reunião livre' : `batalha ${this.plan.stage} de ${this.plan.total} / ${this.plan.tierName}`) : '';
-    this.ui.log(this.training ? 'Treino com o estagiário / não vale PATRIMÔNIO' : `Partida contra ${rival}${where ? ` / ${where}` : ''} / protocolo ${seed.toString(36).toUpperCase()}`);
-    if (this.plan && !this.plan.free) setTimeout(() => this.active && this.ui.banner(this.plan.boss ? 'O CONSELHO' : rival, this.plan.boss ? 'batalha final / o conselho não perdoa' : `batalha ${this.plan.stage} de ${this.plan.total}`, 'foe'), 200);
+    this.ui.log(this.tut ? 'Partida guiada / siga as dicas na tela' : this.training ? 'Treino com o estagiário / não vale PATRIMÔNIO' : `Partida contra ${rival}${where ? ` / ${where}` : ''} / protocolo ${seed.toString(36).toUpperCase()}`);
+    if (sp) this.ui.log(`${sp.title}: ${sp.rule}. ${sp.text}`);
+    this.talk = null; this.gestureWait = null; this.ui.speech(null); this.saidAt = -1e9; this.saidLast = {}; this.saidOnce = new Set();
+    if (this.tut) setTimeout(() => this.active && this.ui.banner('PARTIDA GUIADA', 'siga as dicas: no final você vence', 'me'), 200);
+    if (!this.training && !this.tut) setTimeout(() => this.active && this.state === state && this.say(this.plan?.boss ? 'chefe' : sp ? 'miniChefe' : 'inicio', { force: true }), 2300);
+    if (this.plan && !this.plan.free) setTimeout(() => this.active && this.ui.banner(this.plan.boss ? 'O CONSELHO' : rival, sp ? `${this.plan.boss ? 'batalha final' : `mini-chefe / ${sp.title.toLowerCase()}`} / ${sp.rule.toLowerCase()}: ${sp.text.replace(/\.$/, '').toLowerCase()}` : `batalha ${this.plan.stage} de ${this.plan.total}`, 'foe'), 200);
     this.indexCards();
     this.refreshHud();
     await wait(opts.delay ?? 350); // entrando pela porta (main.js), as cartas só são distribuídas quando a câmera chega na mesa
     await this.play(events, new Map());
     this.afterAction();
   }
-  stop() { this.active = false; this.fx.clear(); this.frost.clear(); this.clearCards(); this.ui.hud(false); this.ui.gameOver(null); this.setSel(null); }
+  stop() { this.active = false; this.tut = null; this.R.setCouncil?.(false); this.ui.guiding = false; this.ui.guide?.(null); this.talk = null; this.talkK = 0; this.ui.speech(null); this.fx.clear(); this.frost.clear(); this.clearCards(); this.ui.hud(false); this.ui.gameOver(null); this.setSel(null); }
   clearCards() {
     for (const uid of [...this.cards.keys()]) this.removeCard(uid);
     this.cards.clear(); this.cardIndex.clear();
@@ -110,17 +125,20 @@ export class Duel {
     try { res = applyAction(this.state, action); }
     catch (e) { console.warn('Jogada recusada', action, e); this.ui.toast('Jogada não permitida agora.'); sfx('deny'); return; }
     this.busy = true; this.setSel(null);
+    if (this.tut) { const st = this.tut.steps[this.tut.i]; if (st && st.who === this.state.active && matchesStep(this.state, action, st)) this.tut.i++; }
     const prev = this.placements(this.state);
     this.state = res.state; this.indexCards();
     if (this.tracker) track(this.tracker, res.events, this.state);
     this.refreshHud();
     await this.play(res.events, prev);
+    this.react(res.events);
     this.afterAction();
   }
   afterAction() {
     if (!this.active) return;
     this.busy = false;
     this.legal = this.myTurn() ? legalActions(this.state) : [];
+    if (this.tut) this.tutGuide();
     this.refreshHud(); this.refreshGlows();
     if (this.state.phase === 'over') return;
     this.autoTips();
@@ -133,7 +151,7 @@ export class Duel {
     wait(780 / sp).then(() => {
       this.thinking = false;
       if (!this.active || this.state.phase === 'over' || this.state.active !== OP) { this.busy = false; return; }
-      const a = this.devRival?.(this.state) ?? (this.training ? aiWeak(this.state) : this.plan ? chooseWithProfile(this.state, this.plan.ai) : aiChoose(this.state)); // devRival: devtools troca a IA do rival
+      const a = this.tut ? this.tutRival() : this.devRival?.(this.state) ?? (this.training ? aiWeak(this.state) : this.plan ? chooseWithProfile(this.state, this.plan.ai) : aiChoose(this.state)); // devRival: devtools troca a IA do rival
       this.busy = false;
       this.oppNod = 1;
       this.apply(a);
@@ -536,6 +554,13 @@ export class Duel {
           break;
         }
         case 'lock': { const p = posOf(e.uid); if (p && e.source === 'BCB-008') await this.fx.phoneRec(p); if (p) { this.floatAt(p, 'travada: não ataca', 'bad'); sfx('lock'); this.sparkle(p, [1, 0.8, 0.3], 14); } this.refreshChips(); await wait(D(400)); break; }
+        case 'overtime': {
+          // Fim do expediente: no primeiro turno, o relógio bate e a luz cai; depois, só o aviso da hora extra
+          if (e.first) { this.ui.banner('Fim do expediente', `hora extra: −$${e.amount} por turno para os dois`, 'trap'); sfx('clockChime'); this.lampFlicker(0.6); await wait(D(900)); }
+          this.floatAt(e.player === ME ? V(0, 0.3, 1.0) : V(0, 0.3, -1.0), `hora extra −$${e.amount}`, 'bad');
+          await wait(D(250));
+          break;
+        }
         case 'frio': {
           sfx('frost'); this.pulse('uFrost', 0.75, 900);
           this.snow(e.player); this.floatAt(e.player === ME ? V(0, 0.3, 1.0) : V(0, 0.3, -1.0), `frio ×${e.counters}: −$${e.counters * 100} por turno`, 'cold');
@@ -591,6 +616,7 @@ export class Duel {
       await wait(D(700)); this.R.opp.face.uDead.value = 1; this.oppMood = 0; sfx('win');
       await tween(1400, (k) => { this.R.opp.face.uOn.value = 1 - k * 0.75; });
     } else if (!draw) {
+      this.say('venceu', { force: true });
       sfx('lose'); this.lampFlicker(1); this.pulse('uFlash', 0.9, 1400, [1, 0.05, 0.02]);
       await tween(1600, (k) => { this.lampOn = 1 - k * 0.92; });
     }
@@ -598,7 +624,7 @@ export class Duel {
     const camp = this.plan && !this.plan.free ? { stage: this.plan.stage, total: this.plan.total, advanced: !!out?.advanced, finished: !!out?.finished } : null;
     this.ui.gameOver({
       win, draw, me: this.names[ME], rival: name, caixa: [s.players[ME].caixa, s.players[OP].caixa], turns: e.reason === 'turn_limit' ? s.turn - 1 : s.turn, limit: e.reason === 'turn_limit',
-      gain: out?.reward ?? 0, training: this.training, camp, free: !!this.plan?.free,
+      gain: out?.reward ?? 0, training: this.training || !!this.tut, tutorial: !!this.tut, camp, free: !!this.plan?.free, counters: this.tracker?.c,
       title: draw ? 'EMPATE' : win ? 'VOCÊ VENCEU' : 'VOCÊ FALIU',
     });
   }
@@ -608,7 +634,67 @@ export class Duel {
     if (this.closed || !this.tracker || !this.state) return null;
     this.closed = true;
     const s = this.state;
-    return this.onMatchEnd?.({ rival: this.names[OP], result, turns: s.turn, caixa: [s.players[ME].caixa, s.players[OP].caixa], counters: this.tracker.c, training: this.training, startingCaixa: RULES.STARTING_CAIXA, campaignStage: this.plan && !this.plan.free ? this.plan.stage : undefined, rewardMul: this.plan?.reward ?? 1 }) ?? null;
+    if (this.tut) { settings.set({ tutorialDone: true }); this.ui.guide(null); }
+    return this.onMatchEnd?.({ rival: this.names[OP], result, turns: s.turn, caixa: [s.players[ME].caixa, s.players[OP].caixa], counters: this.tracker.c, training: this.training || !!this.tut, startingCaixa: RULES.STARTING_CAIXA, campaignStage: this.plan && !this.plan.free ? this.plan.stage : undefined, rewardMul: this.plan?.reward ?? 1 }) ?? null;
+  }
+  // ───────── partida guiada (src/meta/tutorial.ts) ─────────
+  /** Seu passo: só a jogada do roteiro fica liberada e a dica dele aparece; na vez do rival a dica some. */
+  tutGuide() {
+    const st = this.tut.steps[this.tut.i];
+    if (!st || st.who !== ME || !this.myTurn()) { this.ui.guide(null); return; }
+    this.legal = stepActions(this.state, st);
+    const mine = this.tut.steps.filter((x) => x.who === ME), n = mine.indexOf(st) + 1;
+    this.ui.guide({ title: st.title, html: st.text, step: n, of: mine.length });
+  }
+  /** Jogada do rival no roteiro (entra na batalha antes de um ataque; se algo sair do roteiro, encerra o turno). */
+  tutRival() {
+    const st = this.tut.steps[this.tut.i];
+    const opts = st && st.who === OP ? stepActions(this.state, st) : [];
+    return opts.find((a) => a.type === st.type) ?? opts[0] ?? { type: 'endTurn' };
+  }
+
+  /** rosto do rival no mundo (a câmera vira para ele quando ele fala) */
+  faceAt(out) { const o = this.R.opp, hb = o.ch?.bones?.Head; if (hb) return hb.getWorldPosition(out).add(V(0, 0.45, 0)); return out.copy(o.group.position).add(V(0, o.headRest?.y ?? 2.2, 0)); }
+
+  // ───────── falas do rival (falas.js) ─────────
+  /** O que aconteceu nesta jogada que vale um comentário do rival (um por jogada, o mais importante). */
+  react(events) {
+    if (this.training || this.over || !this.state) return;
+    const s = this.state, big = 1500, keys = [];
+    let combat = false;
+    for (const e of events) {
+      if (e.type === 'combat') combat = true;
+      else if (e.type === 'overtime' && e.first) keys.push([1, 'horaExtra']);
+      else if (e.type === 'trapTriggered') keys.push(e.player === OP ? [2, 'armadilha'] : [7, 'caiuArmadilha']);
+      else if (e.type === 'damage' && e.source !== 'overtime' && e.amount >= big) keys.push(e.player === OP ? [3, 'levouGolpe'] : [4, 'deuGolpe']);
+      else if (e.type === 'destroy' && combat && this.cardIndex.get(e.uid)?.owner === ME && ['creature', 'entity'].includes(cardDef(e.cardId)?.kind)) keys.push([8, 'derrubou']);
+    }
+    if (s.players[OP].caixa < 2000 && s.players[OP].caixa > 0 && !this.saidOnce.has('apertado')) keys.push([5, 'apertado']);
+    if (s.players[ME].caixa < 2000 && s.players[ME].caixa > 0 && !this.saidOnce.has('voceApertado')) keys.push([6, 'voceApertado']);
+    keys.sort((a, b) => a[0] - b[0]);
+    for (const [, k] of keys) if (this.say(k)) break;
+  }
+  /** O rival fala: balão perto do rosto, câmera sobe um pouco, gesto. Devolve se falou. */
+  say(key, { force = false } = {}) {
+    const f = FALAS[key], now = performance.now() / 1000;
+    if (!f?.falas?.length || !this.active) return false;
+    if (!force && (now - this.saidAt < INTERVALO || Math.random() > (f.chance ?? 1))) return false;
+    if (key === 'apertado' || key === 'voceApertado' || key === 'horaExtra') this.saidOnce.add(key);
+    const opts = f.falas.length > 1 ? f.falas.filter((x) => x !== this.saidLast[key]) : f.falas, text = opts[Math.floor(Math.random() * opts.length)];
+    this.saidLast[key] = text; this.saidAt = now;
+    const dur = Math.max(2.4, 1.2 + text.length * 0.055);
+    this.talk = { until: now + dur, text };
+    this.ui.speech(text); sfx('talk');
+    this.ui.log(`${this.names[OP]}: “${text}”`);
+    const g = f.gesto;
+    if (g === 'sim') this.oppNod = 1;
+    else if (g === 'nao') this.oppShake = 1;
+    else if (g === 'aponta' || g === 'punho') {
+      const kind = g === 'aponta' ? 'point' : 'fist';
+      // no meio de uma jogada a mão está ocupada: o gesto espera um pouco (o rival antigo, sem gesto, só acena)
+      if (!this.R.opp.gesture) this.oppNod = 1; else if (!this.R.opp.gesture(kind)) this.gestureWait = { kind, until: now + 2.5 };
+    }
+    return true;
   }
   /** Abandonar uma partida em andamento conta como derrota. */
   forfeit() { if (this.active && !this.over) this.closeMatch('loss'); }
@@ -961,6 +1047,7 @@ export class Duel {
   showSlot(kind, idx) { const p = this.zonePos(kind, ME, idx); this.slotGlow.position.set(p.x, 0.008, p.z); this.slotGlow.visible = true; this.slotGlow.material.uniforms.uAlpha.value = 0.9; this.slotGlow.material.uniforms.uColor.value.setHex(COL.play); }
   refreshGlows() {
     const s = this.sel, can = this.canAct();
+    const hov = this.hoverUid && this.cards.get(this.hoverUid), duoPartners = new Set(hov?.place?.kind === 'hand' && hov.place.side === ME && this.state ? duoHints(this.state, ME, hov.cardId).map((d) => d.partner) : []);
     for (const c of this.cards.values()) {
       let col = null;
       const p = c.place;
@@ -973,6 +1060,7 @@ export class Duel {
         else if (p.kind === 'fx' && this.legal.some((a) => a.type === 'playEffect' && a.uid === c.uid)) col = COL.play;
         else if (p.kind === 'cr' && this.state.phase === 'battle' && this.legal.some((a) => a.type === 'attack' && a.uid === c.uid)) col = COL.play;
       }
+      if (col === null && duoPartners.has(c.uid)) col = COL.soft; // a parceira da carta da mão sob o mouse
       if (this.atkCtx?.c === c) continue;
       c.glowT = col === null ? 0 : 1;
       if (col !== null) c.glow.material.uniforms.uColor.value.setHex(col);
@@ -993,7 +1081,7 @@ export class Duel {
       const p = s.players[i], frio = Object.values(p.frio).reduce((a, b) => a + b, 0), meta = [];
       if (i === OP) meta.push({ icon: 'hand', text: `${p.hand.length} carta${p.hand.length === 1 ? '' : 's'} na mão`, title: 'Cartas na mão do rival' });
       if (frio) meta.push({ icon: 'cold', tone: 'cold', html: `Frio ×${frio}: perde <b>${C_money(frio * 100)}</b> por turno`, title: 'No início de cada turno, perde $100 por marcador de Frio' });
-      return { who: i === ME ? 'me' : 'opp', name: this.names[i], caixa: this.caixaShown[i], max: RULES.STARTING_CAIXA, active: !over && active === i, meta };
+      return { who: i === ME ? 'me' : 'opp', name: this.names[i], caixa: this.caixaShown[i], max: this.caixaMax?.[i] ?? RULES.STARTING_CAIXA, active: !over && active === i, meta };
     };
     this.ui.setFolders({ me: folder(ME), opp: folder(OP), mine, over });
     const me = s.players[ME], canAtk = can && (s.phase === 'battle' ? this.legal.some((a) => a.type === 'attack') : this.attacksLeft());
@@ -1044,6 +1132,12 @@ export class Duel {
         if (e.faceDown) out.push({ id: e.uid, uid: e.uid, chip: { kind: 'trap', mine: side === ME, kept: side === ME && cardDef(e.cardId).kind === 'effect_instant' } });
         else if (e.turnsLeft !== null) out.push({ id: e.uid, uid: e.uid, chip: { kind: 'duration', turns: e.turnsLeft } });
       });
+      // Aviso de dupla: carta da mão que combina com outra já em jogo
+      if (side === ME) for (const c of p.hand) {
+        if (this.cards.get(c.uid)?.place?.kind !== 'hand') continue;
+        const duo = duoHints(s, ME, c.cardId)[0];
+        if (duo) out.push({ id: `duo${c.uid}`, uid: c.uid, above: true, chip: { kind: 'duo', name: cardDef(duo.partnerId).name.split(',')[0], dead: duo.dead } });
+      }
       // Bolsonaro Jimin ("Maldito") cresce até na mão: mostra os pontos atuais em cima da carta para o jogador decidir se vale invocar
       if (side === ME) for (const c of p.hand) {
         const grow = cardDef(c.cardId).abilities?.find((a) => a.growsOnOwnerDamage)?.growsOnOwnerDamage;
@@ -1079,7 +1173,8 @@ export class Duel {
     const owner = p.side === ME ? 'me' : 'opp';
     if (p.kind === 'hand') {
       const playable = this.handPlays(c.cardId).length > 0;
-      return { cardId: c.cardId, where: 'hand', owner, status: !this.myTurn() ? { tone: 'info', text: 'Jogue na sua vez.' } : playable ? { tone: 'go', text: 'Clique ou arraste.' } : { tone: 'stop', text: this.whyNot(c.cardId) } };
+      const duoNotes = duoHints(s, ME, c.cardId).map((d) => `Dupla com ${cardDef(d.partnerId).name}${d.dead ? ' (no seu Morto)' : ''}: ${d.text.split(': ')[1] ?? d.text}.`);
+      return { cardId: c.cardId, where: 'hand', owner, notes: duoNotes.length ? duoNotes : undefined, status: !this.myTurn() ? { tone: 'info', text: 'Jogue na sua vez.' } : playable ? { tone: 'go', text: 'Clique ou arraste.' } : { tone: 'stop', text: this.whyNot(c.cardId) } };
     }
     if (p.kind === 'cr') {
       const f = findCreature(s, uid); if (!f) return { cardId: c.cardId, where: 'table', owner };
@@ -1122,6 +1217,7 @@ export class Duel {
   // ───────── por quadro ─────────
   update(dt, t) {
     const R = this.R, cam = R.camera;
+    R.council?.tick(dt);
     // hover
     this.pickTick = (this.pickTick ?? 0) + 1;
     const moved = this.mouse.x !== this.lastMx || this.mouse.y !== this.lastMy;
@@ -1132,6 +1228,7 @@ export class Duel {
         this.hoverUid = hu; this.hoverPick = hp;
         if (h.uid) { const c = this.cards.get(h.uid); if (c?.place?.kind === 'hand' && c.place.side === ME) sfx('hover'); }
         this.ui.detail(this.hoverUid ? this.detailFor(this.hoverUid) : null);
+        this.refreshGlows();
         const tgt = this.hoverUid && this.sel?.stage === 'target' && this.sel.selectable.has(this.hoverUid) ? this.previewFor(this.hoverUid)
           : this.hoverPick === 'opp' && this.sel?.stage === 'target' && this.sel.allowNull && this.sel.attacker ? this.previewFor(null) : null;
         this.ui.preview(tgt);
@@ -1183,8 +1280,14 @@ export class Duel {
     this.oppGlitch = Math.max(0, this.oppGlitch - dt * 2.2); f.uGlitch.value = this.oppGlitch + (Math.random() < 0.004 ? 0.6 : 0);
     this.oppTalk = Math.max(0, this.oppTalk - dt * 1.4); f.uTalk.value = this.oppTalk;
     f.uMood.value += (this.oppMood - f.uMood.value) * dt * 4; this.oppMood *= 1 - dt * 0.25;
-    this.oppNod = Math.max(0, this.oppNod - dt * 2.4);
-    o.head.rotation.set(0.14 + Math.sin(this.oppNod * Math.PI) * 0.14 + Math.sin(t * 0.7) * 0.015, f.uLook.value.x * 0.16 + Math.sin(t * 0.43) * 0.03, Math.sin(t * 0.31) * 0.035 + this.oppGlitch * (Math.random() - 0.5) * 0.1);
+    this.oppNod = Math.max(0, this.oppNod - dt * 2.4); this.oppShake = Math.max(0, this.oppShake - dt * 1.3);
+    // fala: o balão acompanha a cabeça, ao lado do rosto (sem boca animada e sem a câmera subir: o autor pediu, 15/12/2026)
+    const talking = !!this.talk && performance.now() / 1000 < this.talk.until;
+    if (this.talk && !talking) { this.talk = null; this.ui.speech(null); }
+    if (this.gestureWait) { const w = this.gestureWait; if (performance.now() / 1000 > w.until) { this.gestureWait = null; this.oppNod = 1; } else if (o.gesture?.(w.kind)) this.gestureWait = null; }
+    this.talkK += ((talking ? 1 : 0) - this.talkK) * Math.min(1, dt * 2.4);
+    if (talking) { const sc = this.project(this.faceAt(V(0, 0, 0)).add(V(-0.75, -0.15, 0))); this.ui.speechPos(sc.x, sc.y); } // ao lado do rosto, à esquerda (à direita fica o painel do turno); a ponta aponta para a boca dele
+    o.head.rotation.set(0.14 + Math.sin(this.oppNod * Math.PI) * 0.14 + Math.sin(t * 0.7) * 0.015, f.uLook.value.x * 0.16 + Math.sin(t * 0.43) * 0.03 + Math.sin(this.oppShake * Math.PI * 4) * 0.32 * this.oppShake, Math.sin(t * 0.31) * 0.035 + this.oppGlitch * (Math.random() - 0.5) * 0.1);
     R.crtLight.position.set(o.group.position.x, o.group.position.y + o.headRest.y + 1.2, o.group.position.z + 2.4);
     R.crtLight.intensity = (4 + Math.sin(t * 40) * 0.25 + this.oppGlitch * 6) * f.uOn.value * (o.tv ? 1 : 0.25); // pessoas: só um resto da luz do monitor
     R.crtLight.color.setRGB(0.62 + Math.max(0, f.uMood.value) * 0.4, 0.92 - Math.max(0, f.uMood.value) * 0.6, 1 - Math.max(0, f.uMood.value) * 0.7);
@@ -1199,7 +1302,10 @@ export class Duel {
     // 18 Horas na mesa: a sala escurece e a luminária fica alaranjada de fim de tarde enquanto o efeito dura
     const dusk = this.state?.players.some((p) => p.effects.some((x) => x && !x.faceDown && x.cardId === 'BCB-023')) ? 1 : 0;
     this.duskK = (this.duskK ?? 0) + (dusk - (this.duskK ?? 0)) * Math.min(1, dt * 1.5);
-    R.lamp.intensity = R.lampBase * fl * (1 - this.duskK * 0.55);
+    // Fim do expediente (hora extra): o escritório inteiro fica mais escuro até o fim da partida
+    const ot = this.state && this.state.turn >= RULES.OVERTIME_FROM_TURN ? 1 : 0;
+    this.otK = (this.otK ?? 0) + (ot - (this.otK ?? 0)) * Math.min(1, dt * 0.8);
+    R.lamp.intensity = R.lampBase * fl * (1 - this.duskK * 0.55) * (1 - this.otK * 0.4);
     this.lampCol0 ??= R.lamp.color.clone();
     R.lamp.color.copy(this.lampCol0).lerp(DUSK, this.duskK * 0.6);
     // Carniça na mesa (nuvem verde com moscas) e bolo do Happy Oro durante a paz
@@ -1211,9 +1317,9 @@ export class Duel {
       setFlies(fogSides.size > 0 && st.phase !== 'over');
     } else setFlies(false);
     if (R.bulb) R.bulb.material.color.setRGB(1 * fl, 0.89 * fl, 0.66 * fl);
-    R.cold.intensity = R.coldBase * (0.35 + 0.65 * fl) * (1 - (this.duskK ?? 0) * 0.6);
+    R.cold.intensity = R.coldBase * (0.35 + 0.65 * fl) * (1 - (this.duskK ?? 0) * 0.6) * (1 - this.otK * 0.55);
     const bad = (Math.sin(t * 3.1) > 0.93 || Math.random() < 0.01) ? 0.15 : 1;
-    R.tubes.forEach((m, i) => { const v = (0.35 + 0.65 * fl) * (i === 0 ? bad : 1); if (m.emissiveIntensity !== undefined && m.isMeshStandardMaterial) m.emissiveIntensity = 2.2 * v; else m.color.setRGB(1.9 * v, 2.0 * v, 1.95 * v); });
+    R.tubes.forEach((m, i) => { const v = (0.35 + 0.65 * fl) * (i === 0 ? bad : 1) * (1 - this.otK * 0.6); if (m.emissiveIntensity !== undefined && m.isMeshStandardMaterial) m.emissiveIntensity = 2.2 * v; else m.color.setRGB(1.9 * v, 2.0 * v, 1.95 * v); });
     // câmera
     this.lookUp += ((this.active && !myT && !this.over ? 1 : this.over ? 0.7 : 0) - this.lookUp) * Math.min(1, dt * 2.2);
     this.shake = Math.max(0, this.shake - dt * 2.4);

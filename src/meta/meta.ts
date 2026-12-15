@@ -2,7 +2,7 @@
 // Lógica pura, sem tela nem navegador: recebe o save e devolve um save novo. Os números ficam em data/meta.json.
 // Quem grava no navegador é remake/src/save.js; quem desenha é remake/src/lobbyui.js.
 import metaData from '../../data/meta.json' with { type: 'json' };
-import { CARDS, CARDS_BY_ID } from '../engine/cards.ts';
+import { CARDS, CARDS_BY_ID, copyLimit } from '../engine/cards.ts';
 import { random } from '../engine/rng.ts';
 import { TEST_DECK_RULES, validateDeck as validateList } from '../engine/setup.ts';
 import type { DeckRules } from '../engine/setup.ts';
@@ -37,6 +37,11 @@ export interface Stats {
   games: number; wins: number; losses: number; draws: number; streak: number; bestStreak: number;
   biggestHit: number; totalDamage: number; earned: number; packs: number; recycled: number;
   plays: Record<string, number>; rivals: Record<string, { w: number; l: number }>;
+  // Currículo (15/12/2026): acumulado da carreira
+  dmgBy: Record<string, number>; killsBy: Record<string, number>;
+  kills: number; lost: number; taken: number; biggestTaken: number; biggestTakenBy: string | null;
+  summons: number; effects: number; trapsHit: number; coins: number; coinWins: number; overtime: number; healed: number;
+  turns: number; longest: number; quickestWin: number;
 }
 export interface Save {
   v: 1; rng: number; patrimonio: number;
@@ -57,7 +62,11 @@ const expand = (cards: Record<string, number>): string[] => Object.entries(cards
 const listKey = (cards: string[]): string => [...cards].sort().join();
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const freeCosmetics = () => META.cosmetics.filter((c) => c.price === 0).map((c) => c.id);
-const emptyStats = (): Stats => ({ games: 0, wins: 0, losses: 0, draws: 0, streak: 0, bestStreak: 0, biggestHit: 0, totalDamage: 0, earned: 0, packs: 0, recycled: 0, plays: {}, rivals: {} });
+const emptyStats = (): Stats => ({
+  games: 0, wins: 0, losses: 0, draws: 0, streak: 0, bestStreak: 0, biggestHit: 0, totalDamage: 0, earned: 0, packs: 0, recycled: 0, plays: {}, rivals: {},
+  dmgBy: {}, killsBy: {}, kills: 0, lost: 0, taken: 0, biggestTaken: 0, biggestTakenBy: null,
+  summons: 0, effects: 0, trapsHit: 0, coins: 0, coinWins: 0, overtime: 0, healed: 0, turns: 0, longest: 0, quickestWin: 0,
+});
 
 /** Save de quem entra pela primeira vez: o kit do novato (que nunca se perde) e um troco de PATRIMÔNIO. */
 export function newSave(seed = 1): Save {
@@ -96,6 +105,11 @@ export function migrate(raw: unknown, seed = 1): Save {
     else if (!s.decks.some((d) => listKey(d.cards) === listKey(kitList)) && s.decks.length < META.maxDecks) s.decks.push({ name: META.starterDeck.name, cards: kitList });
   }
   s.kit = kitV;
+  // Cartas únicas (15/12/2026: Sorteio e Anderson): deck salvo com cópia sobrando troca a sobra por outra carta livre.
+  s.decks = s.decks.map((d) => {
+    const over = [...new Set(d.cards)].some((id) => d.cards.filter((x) => x === id).length > maxCopiesOf(id));
+    return over ? { ...d, cards: autoFill(s, d.cards) } : d;
+  });
   s.activeDeck = Math.min(Math.max(0, s.activeDeck | 0), s.decks.length - 1);
   s.cosmetics.owned = [...new Set([...freeCosmetics(), ...(s.cosmetics.owned ?? [])])].filter((id) => META.cosmetics.some((c) => c.id === id));
   if (!s.cosmetics.owned.includes(s.cosmetics.logo)) s.cosmetics.logo = base.cosmetics.logo;
@@ -106,8 +120,10 @@ export function migrate(raw: unknown, seed = 1): Save {
 // ───────── coleção e decks ─────────
 export const owned = (s: Save, cardId: string): number => s.collection[cardId] ?? 0;
 export const maxCopies = (): number => DECK_RULES.maxCopies;
+/** Limite de cópias desta carta num deck (1 para as únicas). */
+export const maxCopiesOf = (cardId: string): number => copyLimit(cardId, DECK_RULES.maxCopies);
 /** Cópias além do limite de um deck: é o que dá para reciclar. */
-export const extrasOf = (s: Save, cardId: string): number => Math.max(0, owned(s, cardId) - DECK_RULES.maxCopies);
+export const extrasOf = (s: Save, cardId: string): number => Math.max(0, owned(s, cardId) - maxCopiesOf(cardId));
 export const totalExtras = (s: Save): number => CARDS.reduce((n, c) => n + extrasOf(s, c.id), 0);
 export const distinctOwned = (s: Save): number => CARDS.filter((c) => owned(s, c.id) > 0).length;
 export const priceOf = (cardId: string): number => META.singlePrice[rarityOf(cardId)];
@@ -122,7 +138,7 @@ export function deckErrors(s: Save, cards: string[]): string[] {
   for (const [id, n] of counts) {
     const name = CARDS_BY_ID.get(id)?.name ?? id;
     if (!CARDS_BY_ID.has(id)) errors.push(`Carta desconhecida: ${id}.`);
-    else if (n > DECK_RULES.maxCopies) errors.push(`${name}: ${n} cópias (o máximo é ${DECK_RULES.maxCopies}).`);
+    else if (n > maxCopiesOf(id)) errors.push(maxCopiesOf(id) === 1 ? `${name} é única: só 1 por deck.` : `${name}: ${n} cópias (o máximo é ${maxCopiesOf(id)}).`);
     else if (n > owned(s, id)) errors.push(`${name}: o deck usa ${n}, você só tem ${owned(s, id)}.`);
   }
   return errors;
@@ -189,10 +205,10 @@ export function autoFill(s: Save, cards: string[] = []): string[] {
   const out = cards.filter((id) => {
     if (!CARDS_BY_ID.has(id)) return false;
     const n = (seen.get(id) ?? 0) + 1; seen.set(id, n);
-    return n <= Math.min(owned(s, id), DECK_RULES.maxCopies);
+    return n <= Math.min(owned(s, id), maxCopiesOf(id));
   }).slice(0, DECK_RULES.size);
   const inDeck = (id: string) => out.filter((x) => x === id).length;
-  const free = (id: string) => Math.max(0, Math.min(owned(s, id), DECK_RULES.maxCopies) - inDeck(id));
+  const free = (id: string) => Math.max(0, Math.min(owned(s, id), maxCopiesOf(id)) - inDeck(id));
   const isEffect = (id: string) => { const k = CARDS_BY_ID.get(id)!.kind; return k === 'effect_instant' || k === 'effect_trap'; };
   const needsSac = (id: string) => (CARDS_BY_ID.get(id)!.cost ?? 0) > 0;
   const ranked = CARDS.map((c) => c.id).filter((id) => free(id) > 0).sort((a, b) => autoScore(b) - autoScore(a) || a.localeCompare(b));
@@ -212,7 +228,7 @@ export function autoFill(s: Save, cards: string[] = []): string[] {
 // ───────── loja ─────────
 export function buySingle(save: Save, cardId: string, now = 0): Result {
   if (!CARDS_BY_ID.has(cardId)) return fail('Carta desconhecida.');
-  if (owned(save, cardId) >= DECK_RULES.maxCopies) return fail(`Você já tem as ${DECK_RULES.maxCopies} cópias que cabem num deck.`);
+  if (owned(save, cardId) >= maxCopiesOf(cardId)) return fail(maxCopiesOf(cardId) === 1 ? 'Carta única: você já tem a cópia que cabe num deck.' : `Você já tem as ${maxCopiesOf(cardId)} cópias que cabem num deck.`);
   const price = priceOf(cardId);
   if (save.patrimonio < price) return fail('PATRIMÔNIO insuficiente.');
   const s = clone(save);
@@ -234,7 +250,7 @@ export function buyBooster(save: Save, now = 0): Result<{ cards: PackCard[] }> {
   const rng = { rng: s.rng };
   const cards: PackCard[] = [];
   const total = odds.common + odds.rare + odds.legendary;
-  const open = (r?: Rarity) => CARDS.filter((c) => (!r || rarityOf(c.id) === r) && owned(s, c.id) < DECK_RULES.maxCopies);
+  const open = (r?: Rarity) => CARDS.filter((c) => (!r || rarityOf(c.id) === r) && owned(s, c.id) < maxCopiesOf(c.id));
   for (let i = 0; i < size; i++) {
     const roll = random(rng) * total;
     const rarity: Rarity = roll < odds.legendary ? 'legendary' : roll < odds.legendary + odds.rare ? 'rare' : 'common';
@@ -363,12 +379,31 @@ export const claimableMissions = (s: Save): number => s.missions.list.filter((m)
 export interface Counters {
   summon: number; destroy: number; damage: number; biggestHit: number; effect: number; trap: number; sacrifice: number; direct: number;
   redirects: number; louro: boolean; plays: Record<string, number>;
+  // Ata da partida e currículo (15/12/2026). Opcionais para saves e testes antigos.
+  /** dano no CAIXA do rival por carta sua (cardId) */
+  dmgBy?: Record<string, number>;
+  /** criaturas do rival destruídas em combate por carta sua (cardId) */
+  killsBy?: Record<string, number>;
+  /** dano que você levou: total, o maior golpe e a carta que deu esse golpe */
+  taken?: number; biggestTaken?: number; biggestTakenBy?: string | null;
+  /** suas criaturas destruídas */
+  lost?: number;
+  /** moedas do seu Bruno e quantas deram COROA (a atacante do rival fica com metade da força) */
+  coins?: number; coinWins?: number;
+  /** suas armadilhas que dispararam e as do rival que pegaram você */
+  trapsHit?: number; trapsTaken?: number;
+  /** hora extra paga (fim do expediente) e CAIXA recuperado */
+  overtime?: number; healed?: number;
 }
-export interface Tracker { me: PlayerId; owner: Record<string, PlayerId>; c: Counters }
+export interface Tracker { me: PlayerId; owner: Record<string, PlayerId>; card: Record<string, string>; c: Counters; combat?: { attacker: string; defender: string | null } | null }
 export function newTracker(state: GameState, me: PlayerId): Tracker {
-  const owner: Record<string, PlayerId> = {};
-  for (const p of state.players) for (const c of [...p.deck, ...p.hand, ...p.dead]) owner[c.uid] = c.owner;
-  return { me, owner, c: { summon: 0, destroy: 0, damage: 0, biggestHit: 0, effect: 0, trap: 0, sacrifice: 0, direct: 0, redirects: 0, louro: false, plays: {} } };
+  const owner: Record<string, PlayerId> = {}, card: Record<string, string> = {};
+  for (const p of state.players) for (const c of [...p.deck, ...p.hand, ...p.dead]) { owner[c.uid] = c.owner; card[c.uid] = c.cardId; }
+  return {
+    me, owner, card, combat: null,
+    c: { summon: 0, destroy: 0, damage: 0, biggestHit: 0, effect: 0, trap: 0, sacrifice: 0, direct: 0, redirects: 0, louro: false, plays: {},
+      dmgBy: {}, killsBy: {}, taken: 0, biggestTaken: 0, biggestTakenBy: null, lost: 0, coins: 0, coinWins: 0, trapsHit: 0, trapsTaken: 0, overtime: 0, healed: 0 },
+  };
 }
 /** Conta, a partir dos eventos do motor, o que o jogador fez na partida (para metas, conquistas e estatísticas). */
 export function track(t: Tracker, events: GameEvent[], state: GameState): void {
@@ -376,12 +411,37 @@ export function track(t: Tracker, events: GameEvent[], state: GameState): void {
   const play = (id: string) => { c.plays[id] = (c.plays[id] ?? 0) + 1; };
   for (const e of events) {
     switch (e.type) {
-      case 'summon': if (e.player === me) { c.summon++; play(e.cardId); } break;
+      case 'summon': t.card[e.uid] ??= e.cardId; if (e.player === me) { c.summon++; play(e.cardId); } break;
       case 'effectPlayed': if (e.player === me) { c.effect++; play(e.cardId); } break;
       case 'trapSet': if (e.player === me) c.trap++; break;
       case 'sacrifice': if (e.player === me) c.sacrifice++; break;
-      case 'destroy': { const k = CARDS_BY_ID.get(e.cardId)?.kind; if (!mine(e.uid) && (k === 'creature' || k === 'entity')) c.destroy++; break; }
-      case 'damage': if (e.player !== me) { c.damage += e.amount; c.biggestHit = Math.max(c.biggestHit, e.amount); } break;
+      case 'combat': t.combat = { attacker: e.attacker, defender: e.defender }; break;
+      case 'destroy': {
+        const k = CARDS_BY_ID.get(e.cardId)?.kind;
+        if (k !== 'creature' && k !== 'entity') break;
+        if (!mine(e.uid)) {
+          c.destroy++;
+          // quem destruiu: a carta sua que estava no último combate
+          const cb = t.combat, killer = cb && (mine(cb.attacker) ? cb.attacker : cb.defender && mine(cb.defender) ? cb.defender : null);
+          if (killer && t.card[killer] && c.killsBy) c.killsBy[t.card[killer]] = (c.killsBy[t.card[killer]] ?? 0) + 1;
+        } else c.lost = (c.lost ?? 0) + 1;
+        break;
+      }
+      case 'damage':
+        if (e.player !== me) {
+          c.damage += e.amount; c.biggestHit = Math.max(c.biggestHit, e.amount);
+          // crédito à carta sua que causou (só se você jogou essa carta)
+          if (e.source && c.dmgBy && (c.plays[e.source] ?? 0) > 0) c.dmgBy[e.source] = (c.dmgBy[e.source] ?? 0) + e.amount;
+        } else {
+          c.taken = (c.taken ?? 0) + e.amount;
+          if (e.source === 'overtime') c.overtime = (c.overtime ?? 0) + e.amount;
+          else if (e.amount > (c.biggestTaken ?? 0)) { c.biggestTaken = e.amount; c.biggestTakenBy = e.source; }
+        }
+        break;
+      case 'heal': if (e.player === me) c.healed = (c.healed ?? 0) + e.amount; break;
+      case 'coin': if (mine(e.source)) { c.coins = (c.coins ?? 0) + 1; if (e.result === 'coroa') c.coinWins = (c.coinWins ?? 0) + 1; } break;
+      case 'trapTriggered': if (e.player === me) c.trapsHit = (c.trapsHit ?? 0) + 1; else c.trapsTaken = (c.trapsTaken ?? 0) + 1; break;
+
       case 'attack': if (e.target === null && mine(e.attacker)) c.direct++; break;
       case 'attackRedirected': if (mine(e.by)) c.redirects++; break;
       default: break;
@@ -414,6 +474,14 @@ export function applyMatch(save: Save, m: MatchResult, now: number, day: string,
   if (win) { st.wins++; st.streak++; st.bestStreak = Math.max(st.bestStreak, st.streak); } else { if (m.result === 'loss') st.losses++; else st.draws++; st.streak = 0; }
   st.biggestHit = Math.max(st.biggestHit, m.counters.biggestHit); st.totalDamage += m.counters.damage;
   for (const [id, n] of Object.entries(m.counters.plays)) st.plays[id] = (st.plays[id] ?? 0) + n;
+  // currículo
+  const k = m.counters, sum = (into: Record<string, number>, from?: Record<string, number>) => { for (const [id, n] of Object.entries(from ?? {})) into[id] = (into[id] ?? 0) + n; };
+  sum(st.dmgBy, k.dmgBy); sum(st.killsBy, k.killsBy);
+  st.kills += k.destroy; st.lost += k.lost ?? 0; st.taken += k.taken ?? 0; st.summons += k.summon; st.effects += k.effect;
+  if ((k.biggestTaken ?? 0) > st.biggestTaken) { st.biggestTaken = k.biggestTaken ?? 0; st.biggestTakenBy = k.biggestTakenBy ?? null; }
+  st.trapsHit += k.trapsHit ?? 0; st.coins += k.coins ?? 0; st.coinWins += k.coinWins ?? 0; st.overtime += k.overtime ?? 0; st.healed += k.healed ?? 0;
+  st.turns += m.turns; st.longest = Math.max(st.longest, m.turns);
+  if (win) st.quickestWin = st.quickestWin ? Math.min(st.quickestWin, m.turns) : m.turns;
   const rv = (st.rivals[m.rival] ??= { w: 0, l: 0 });
   if (win) rv.w++; else if (m.result === 'loss') rv.l++;
   // metas do dia

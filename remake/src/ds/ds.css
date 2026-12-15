@@ -342,6 +342,7 @@ button.ds-plaque { transition: transform 0.1s; } button.ds-plaque:hover, button.
 .ds-agenda__day > s { position: absolute; left: 12px; right: 12px; top: 50%; height: min(calc(100% - 16px), 52px); transform: translateY(-50%); pointer-events: none; background: linear-gradient(to top right, transparent calc(50% - 1.3px), rgba(31, 63, 168, 0.55) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.3px)), linear-gradient(to bottom right, transparent calc(50% - 1.3px), rgba(31, 63, 168, 0.55) calc(50% - 1.3px) calc(50% + 1.3px), transparent calc(50% + 1.3px)); }
 .ds-agenda__day.is-cur > b { color: var(--ds-ink); } .ds-agenda__day.is-cur > i { color: var(--ds-ink); }
 .ds-agenda__day.is-cur::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(100% - 2px); height: min(calc(100% - 4px), 64px); border: 2.5px solid var(--ds-red); border-radius: 50%; transform: translate(-50%, -50%) rotate(-4deg); pointer-events: none; }
+.ds-agenda__day.is-mini { background: repeating-linear-gradient(45deg, transparent 0 9px, rgba(201, 138, 22, 0.12) 9px 11px); } .ds-agenda__day.is-mini > i { color: #a36a0c; } .ds-agenda__day.is-mini > i::after { content: ' ★'; }
 .ds-agenda__day.is-boss { background: repeating-linear-gradient(45deg, transparent 0 7px, rgba(184, 41, 28, 0.08) 7px 9px); } .ds-agenda__day.is-boss > b, .ds-agenda__day.is-boss > i { color: var(--ds-red); }
 .ds-agenda__stamp { position: absolute; left: 50%; top: 58%; margin: 0; background: var(--ds-card); font-size: 24px; transform: translate(-50%, -50%) rotate(-8deg); }
 

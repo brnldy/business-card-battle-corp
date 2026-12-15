@@ -36,6 +36,9 @@ export const SHAPES = {
   pinch: shape([dip(1.25, 1.15), dip(1.4, 1.35), dip(1.45, 1.4), dip(1.45, 1.4)], [0, 0, 0, 0], 0.12, [0.2, 0.3, 0.3, 0.24]),
   // segurando o leque: dedos atrás das cartas, polegar na frente
   fan: shape([dip(0.55, 0.45), dip(0.75, 0.6), dip(0.95, 0.75), dip(1.1, 0.85)], [0.05, 0, -0.05, -0.1], 0.1, [0.25, 0.45, 0.2, 0.15]),
+  // gestos do rival (falas, 15/12/2026): indicador esticado apontando; punho cerrado
+  point: shape([dip(0.02, 0.05), dip(1.45, 1.4), dip(1.5, 1.45), dip(1.5, 1.45)], [0.02, 0, 0, 0], 0.12, [0.35, 0.55, 0.45, 0.3]),
+  fist: shape([dip(1.45, 1.4), dip(1.5, 1.45), dip(1.5, 1.45), dip(1.5, 1.45)], [0, 0, 0, 0], 0.15, [0.45, 0.65, 0.55, 0.35]),
 };
 export function shapeLerp(a, b, u, o = { f: [[], [], [], []], abd: [], cup: 0, t: [] }) {
   for (let i = 0; i < 4; i++) { for (let j = 0; j < 3; j++) o.f[i][j] = a.f[i][j] + (b.f[i][j] - a.f[i][j]) * u; o.abd[i] = a.abd[i] + (b.abd[i] - a.abd[i]) * u; }

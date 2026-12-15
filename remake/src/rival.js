@@ -17,7 +17,7 @@ import { model } from './assets.js';
 import { CARD, TABLE, LAYOUT } from './textures.js';
 import { tune, manPalette, skinTone, softSkin, sleeves, cutHair, dressHead, makeTvHead, SUIT, SHIRT } from './characters.js';
 import { makeCharacter } from './chars/character.js';
-import { fanLayout, cardPlay, setCardSize, fanHold } from './chars/tasks.js';
+import { fanLayout, cardPlay, setCardSize, fanHold, gesture } from './chars/tasks.js';
 import { SHAPES } from './chars/hand.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -207,6 +207,8 @@ export function createRival2(scene, look, { place, table, badgeMat }) {
       return pos;
     },
     playCard,
+    /** gesto da mão direita para as falas: 'point' ou 'fist'; só fora de uma jogada (devolve se fez) */
+    gesture(kind) { if (perf.busy || queue.pending > 0 || st.slump > 0.05) return false; gesture(perf, kind); return true; },
     busy() { return perf.busy || queue.pending > 0; },
     tick(t) {
       // (de volta depois de um tempo fora de cena — outro look jogou: o estado da derrota é o de agora, não o de lá)

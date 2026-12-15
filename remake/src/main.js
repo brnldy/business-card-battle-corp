@@ -52,7 +52,7 @@ async function boot() {
   window.__LOBBYUI__ = lobbyUi;
   // fim de partida: o lobby paga a recompensa, grava histórico, avança metas e confere conquistas
   duel.onMatchEnd = (m) => { const out = applyMatch(save.get(), m, Date.now(), today(), RIVALS); if (out.save !== save.get()) save.set(out.save); if (!m.training) lastOutcome = lastOutcome ? { ...out, finished: out.finished || lastOutcome.finished, unlocked: [...lastOutcome.unlocked, ...out.unlocked], missionsDone: [...lastOutcome.missionsDone, ...out.missionsDone] } : out; return out; };
-  duel.rematch = () => startDuel(duel.training);
+  duel.rematch = () => startDuel(duel.tut ? 'tutorial' : duel.training);
   ui.boot(1);
   onResize();
   window.addEventListener('resize', onResize);
@@ -87,7 +87,7 @@ async function boot() {
   const unlock = () => { unlockAudio(); document.getElementById('unlock').classList.add('hidden'); };
   window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
   initAudio(); applyVolumes();
-  setTimeout(() => { ui.bootDone(); toMenu(true); document.getElementById('unlock').classList.remove('hidden'); const q = new URLSearchParams(location.search); testShortcuts(q); if (q.has('duel')) { settings.set({ seenHelp: true }); startDuel(); } else if (q.has('lobby')) toLobby(); }, 250);
+  setTimeout(() => { ui.bootDone(); toMenu(true); document.getElementById('unlock').classList.remove('hidden'); const q = new URLSearchParams(location.search); testShortcuts(q); if (q.has('duel')) { settings.set({ seenHelp: true }); startDuel(); } else if (q.has('tutorial')) startDuel('tutorial'); else if (q.has('lobby')) toLobby(); }, 250);
   requestAnimationFrame(loop);
   // ganchos de depuração/teste
   window.__DUEL__ = duel; duel.aiChoose = aiChoose; window.__SAVE__ = save;
@@ -160,10 +160,12 @@ function startDuel(training = false, { entry: walkIn = false } = {}) {
   duel.started = false;
   const s = save.get();
   const pool = CARDS.filter((c) => (s.collection[c.id] ?? 0) > 0).map((c) => c.id);
+  const tutorial = training === 'tutorial'; // partida guiada (src/meta/tutorial.ts): decks e jogadas montados
   const plan = training ? null : rivalPlan(s.campaign, pool, Math.floor(Math.random() * 2 ** 31)); // a próxima batalha da campanha
-  duel.newGame({ training, deck: [...activeDeck(s).cards], pool, plan, delay: walkIn ? 1900 : 350 });
+  duel.newGame({ training: !!training && !tutorial, tutorial, deck: [...activeDeck(s).cards], pool, plan, delay: walkIn ? 1900 : 350 });
   entry = walkIn ? { t: 0, lit: false } : null;
   document.getElementById('hud').classList.toggle('is-entering', walkIn);
+  if (training === 'tutorial') settings.set({ seenHelp: true });
   if (!settings.get().seenHelp) { settings.set({ seenHelp: true }); setTimeout(() => ui.help(), walkIn ? 3200 : 1400); } // entrando pela porta, o manual espera a câmera chegar
 }
 function onResize() {
@@ -174,7 +176,9 @@ function onResize() {
 }
 
 let last = performance.now();
-const tmpP = new THREE.Vector3(), tmpL = new THREE.Vector3();
+const tmpP = new THREE.Vector3(), tmpL = new THREE.Vector3(), tmpF = new THREE.Vector3();
+/** quanto a câmera vira para o rosto do rival quando ele fala (0 = nada, 1 = mira o rosto) */
+const TALK_LOOK = 0.85;
 function loop(nowMs) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
@@ -205,9 +209,13 @@ function loop(nowMs) {
   const cam = R.camera, wide = Math.max(1, 1.62 / cam.aspect);
   if (mode === 'duel') {
     // na vez do rival a câmera só levanta um pouquinho (antes ela subia o olhar para o rival e as cartas jogadas saíam de quadro)
-    const up = duel.lookUp * (duel.over ? 1 : 0.22); // no fim da partida ela ainda olha o rival (atrás da tela final)
+    // no fim da partida ela ainda olha o rival (atrás da tela final). (Na fala ela não sobe: a luminária entrava na frente do rosto dele.)
+    const up = duel.lookUp * (duel.over ? 1 : 0.22);
     tmpP.set(0, 4.75 * wide - up * 0.35, 0.25 + 4.45 * wide + up * 0.3);
     tmpL.set(0, up * 1.3, 0.3 - up * 1.55);
+    // o rival fala: a câmera não sai do lugar, só vira para o rosto dele e depois volta (falas.js)
+    const tk = duel.talkK ?? 0;
+    if (tk > 0.001 && duel.faceAt) tmpL.lerp(duel.faceAt(tmpF), tk * TALK_LOOK);
   } else {
     tmpP.set(Math.sin(t * 0.09) * 1.4 + 1.6, 2.5 + Math.sin(t * 0.13) * 0.15, 4.6);
     tmpL.set(-1.1, 1.9, -3.6);

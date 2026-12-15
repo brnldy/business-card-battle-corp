@@ -7,9 +7,9 @@ import { timeUniform, dustMotes, LAYER } from './gfx.js';
 import * as TX from './textures.js';
 import * as GR from './grime.js';
 import { TABLE, LAYOUT, CARD } from './textures.js';
-import { model } from './assets.js';
+import { model, clips } from './assets.js';
 import { T } from './theme.js';
-import { createRival, RIVAL_LOOKS } from './characters.js';
+import { createRival, RIVAL_LOOKS, manPalette, skinTone, slimHands, SUIT, SHIRT } from './characters.js';
 import { createRival2 } from './rival.js';
 
 export { RIVAL_LOOKS };
@@ -56,8 +56,53 @@ function buildRival(R, which = 'novo') {
     return o;
   };
   R.setRivalLook('tv');
+  buildCouncil(R);
   // testes: monta um look avulso, sem guardar (window.__R__.previewLook({...}))
   R.previewLook = (look) => { if (R.opp) R.opp.group.visible = false; const o = make(look); o.group.visible = true; R.opp = o; return o; };
+}
+
+/**
+ * O Conselho (batalha 30, 15/12/2026): quatro conselheiros em pé atrás do rival, dois de cada lado, dando apoio.
+ * Só aparecem na batalha final (R.setCouncil(true)); respiram no Idle do modelo e, de vez em quando, um deles
+ * vira o rosto para o jogador. duel.js chama R.council.tick(dt) a cada quadro.
+ */
+const COUNCIL = [
+  { body: 'business_man', skin: '#e2c48e', hair: '#e6e2d6', x: -3.7, z: -7.0, ry: 0.2 },  // grisalho
+  { body: 'business_woman', skin: '#7a4a2a', hair: '#141010', x: -6.0, z: -7.7, ry: 0.34 },
+  { body: 'business_man', skin: '#c08a60', hair: '#17120e', x: 3.7, z: -7.0, ry: -0.2 },
+  { body: 'business_man', skin: '#f0d2b6', hair: 'skin', x: 6.0, z: -7.7, ry: -0.34 },     // careca
+];
+function buildCouncil(R) {
+  const g = new THREE.Group(); g.name = 'conselho'; g.visible = false; R.scene.add(g);
+  const S = 6.6, people = [];
+  COUNCIL.forEach((c, i) => {
+    const man = slimHands(model(c.body)); man.scale.setScalar(S); man.position.set(c.x, FLOOR, c.z); man.rotation.y = c.ry;
+    if (c.body === 'business_man') { let pal = null; man.traverse((m) => { if (m.isMesh) { pal ??= manPalette(m.material.map, c); m.material.map = pal; } }); }
+    else tune(man, (m, mesh) => { const col = { Skin: skinTone(c.skin), Red: /Head/.test(mesh.name) ? c.hair : '#141210', Brown: '#1c1512', LimeGreen: SUIT, Gold: SHIRT }[m.name]; if (col) m.color.set(col); });
+    tune(man, (m) => { m.roughness = 0.9; m.metalness = 0; m.color.multiplyScalar(0.62); });
+    let head = null; man.traverse((b) => { if (b.isMesh) { b.frustumCulled = false; b.castShadow = true; } if (b.isBone && /^Head$/i.test(b.name)) head = b; });
+    const mixer = new THREE.AnimationMixer(man), list = clips(c.body);
+    const idle = list.find((k) => k.name.endsWith('|Idle_Neutral')) ?? list.find((k) => k.name.endsWith('|Idle'));
+    if (idle) { const a = mixer.clipAction(idle); a.play(); a.time = i * 0.9; a.timeScale = 0.8 + 0.08 * i; }
+    g.add(man); people.push({ man, mixer, head, look: 0, want: 0, next: 3 + i * 2.5 });
+  });
+  // luz fraca de cima, só neles (o resto da sala continua no escuro)
+  const l = new THREE.SpotLight(0xffd9a0, 90, 16, 0.75, 0.85, 1.4); l.position.set(0, 6.8, -3.2); l.target.position.set(0, -1.5, -7.4); g.add(l, l.target);
+  const tmp = new THREE.Quaternion(), yaw = new THREE.Vector3(0, 1, 0);
+  R.council = {
+    group: g,
+    tick(dt) {
+      if (!g.visible) return;
+      for (const p of people) {
+        p.mixer.update(dt);
+        // de vez em quando um deles vira o rosto para o jogador (e volta)
+        if ((p.next -= dt) <= 0) { p.want = p.want ? 0 : 1; p.next = p.want ? 2.5 + Math.random() * 2 : 5 + Math.random() * 7; }
+        p.look += (p.want - p.look) * Math.min(1, dt * 2.5);
+        if (p.head && p.look > 0.001) p.head.quaternion.multiply(tmp.setFromAxisAngle(yaw, -p.man.rotation.y * 0.9 * p.look));
+      }
+    },
+  };
+  R.setCouncil = (on) => { g.visible = !!on; };
 }
 
 // ───────── salas ─────────

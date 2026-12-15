@@ -448,3 +448,19 @@ body.theme-buckshot #menu { background: none; }
 #ui.mn-reveal .mn-card > .ds-clip { animation: mn-clip 0.3s ease-out 1.55s both; }
 #ui.mn-reveal :is(#menu .credits, #menu .company, #unlock) { animation: mn-in 0.4s 1.9s both; }
 @media (prefers-reduced-motion: reduce) { #ui.mn-reveal * , #ui.mn-reveal *::before { animation: none !important; } }
+
+/* Currículo (15/12/2026): folha datilografada, envelhecida, presa na prancheta da recepção */
+.sc.cv { grid-template-columns: minmax(0, 1fr); place-items: start center; overflow-y: auto; padding: 4px 10px 14px; scrollbar-width: thin; scrollbar-color: var(--ds-ink) transparent; }
+.cv-sheet li span { min-width: 0; } .cv-sheet li b { white-space: nowrap; }
+.cv-sheet { width: min(640px, 100%); box-sizing: border-box; padding: 30px 40px 24px; background: var(--ds-tex-paper, #efe6cc); color: #22190f; border: var(--ds-line) solid var(--ds-ink); box-shadow: 6px 8px 0 rgba(0, 0, 0, 0.4); transform: rotate(-0.4deg);
+  font: 400 15px/1.35 'Courier New', ui-monospace, monospace; }
+.cv-head { text-align: center; border-bottom: 2px solid #22190f; padding-bottom: 12px; margin-bottom: 4px; }
+.cv-head h3 { margin: 0 0 8px; font: 700 26px/1 'Courier New', ui-monospace, monospace; letter-spacing: 0.24em; text-transform: uppercase; }
+.cv-head p { margin: 0; display: grid; gap: 2px; } .cv-head b { font-size: 18px; text-transform: uppercase; } .cv-head span { opacity: 0.8; }
+.cv-sheet h4 { margin: 16px 0 6px; font: 700 14px/1 'Courier New', ui-monospace, monospace; letter-spacing: 0.18em; text-transform: uppercase; border-bottom: 1px solid rgba(34, 25, 15, 0.5); padding-bottom: 4px; }
+.cv-sheet ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.cv-sheet li { display: flex; align-items: baseline; gap: 6px; }
+.cv-sheet li i { flex: 1; border-bottom: 1px dotted rgba(34, 25, 15, 0.55); transform: translateY(-3px); }
+.cv-sheet li b { font-weight: 700; text-align: right; }
+.cv-none { margin: 20px 0; text-align: center; opacity: 0.8; }
+.cv-foot { margin-top: 18px; padding-top: 8px; border-top: 1px dashed rgba(34, 25, 15, 0.5); display: grid; gap: 2px; font-size: 13px; opacity: 0.75; }

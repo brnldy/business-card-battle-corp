@@ -345,6 +345,13 @@ export function startTurn(s: GameState, ev: GameEvent[]): void {
     if (s.winner !== null) return;
   }
 
+  // Fim do expediente: hora extra custa CAIXA a cada turno.
+  if (s.turn >= RULES.OVERTIME_FROM_TURN) {
+    ev.push({ type: 'overtime', player: p.id, amount: RULES.OVERTIME_DAMAGE, first: s.turn === RULES.OVERTIME_FROM_TURN });
+    damage(s, ev, p.id, RULES.OVERTIME_DAMAGE, 'overtime');
+    if (s.winner !== null) return;
+  }
+
   if (RULES.FIRST_PLAYER_SKIPS_DRAW && s.turn === 1 && s.active === s.firstPlayer) {
     ev.push({ type: 'drawSkipped', player: p.id, reason: 'first_turn' });
   } else if (p.hand.length >= RULES.HAND_LIMIT) {
