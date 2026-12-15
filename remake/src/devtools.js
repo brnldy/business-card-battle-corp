@@ -66,6 +66,7 @@ export function initDevtools(api) {
     <div class="dv-body">
       ${sec('nav', 'Ir para', `
         <div class="dv-row"><button data-a="go-menu">Menu</button><button data-a="go-lobby">Lobby</button><button data-a="go-duel">Duelo</button><button data-a="go-training">Treino</button></div>
+        <div class="dv-row"><button data-a="go-final" title="Batalha 30 com O Conselho a $100: um ataque direto vence e começa o final">FINAL</button><button data-a="go-ending" title="Pula direto para a cena do final">Cena do final</button></div>
         <div class="dv-info" data-o="where"></div>`)}
       ${sec('duel', 'Partida', `
         <div class="dv-row"><span>Fim</span><button data-a="win">Vencer agora</button><button data-a="lose" class="is-bad">Perder agora</button><button data-a="draw">Empate</button></div>
@@ -210,7 +211,25 @@ export function initDevtools(api) {
   const A = {
     toggle: () => { st.open = !st.open; keep(); sync(); refresh(); },
     'go-menu': () => api.go.menu(), 'go-lobby': () => api.go.lobby(),
-    'go-duel': () => { const err = api.go.duel(); if (err) msg(err, true); }, 'go-training': () => { const err = api.go.training(); if (err) msg(err, true); },
+    'go-duel': () => { const err = api.go.duel(); if (err) msg(err, true); },
+    // FINAL (15/12/2026): a batalha 30 já no fim. O Conselho com $100, a mesa dele vazia e um Ralph seu em pé, pronto:
+    // um ataque direto vence a campanha e a tela escurece para a cena do final.
+    'go-final': async () => {
+      editSave((s) => { s.campaign = { ...s.campaign, stage: CAMPAIGN.length - 1, cleared: false }; }, 'Batalha 30: O Conselho.');
+      const err = api.go.duel(); if (err) return msg(err, true);
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      for (let i = 0; i < 200 && !(inDuel() && duel.canAct() && duel.state.active === ME); i++) await wait(150);
+      if (!inDuel()) return msg('O duelo não abriu.', true);
+      return editDuel((s) => {
+        const me = s.players[ME], op = s.players[OP];
+        op.caixa = 100; op.creatures = op.creatures.map(() => null); op.effects = op.effects.map(() => null);
+        s.turn = Math.max(3, s.turn); me.turnsStarted = Math.max(2, me.turnsStarted); while (me.hand.length > 5) me.deck.unshift(me.hand.pop()); // no 1º turno não se ataca delete s.peaceUntilTurn; delete me.waitUntilTurn;
+        const z = me.creatures.indexOf(null) < 0 ? 0 : me.creatures.indexOf(null);
+        me.creatures[z] = { ...newRef(s, 'BCB-007', ME), mode: 'ATK', enteredTurn: s.turn - 1, modeChangedTurn: -1, attacksThisTurn: 0, lockedUntilOwnerTurn: 0, mods: [], flags: {} };
+        return null;
+      }, 'O Conselho está com $100. Ataque direto com o Ralph para vencer e ver o final.');
+    },
+    'go-ending': () => api.go.ending(), 'go-training': () => { const err = api.go.training(); if (err) msg(err, true); },
     win: () => end(ME), lose: () => end(OP), draw: () => end('draw'),
     caixa0: () => setCaixa(ME), caixa1: () => setCaixa(OP),
     'draw-me': () => drawN(ME, 1), 'draw-me3': () => drawN(ME, 3), 'draw-op': () => drawN(OP, 1),

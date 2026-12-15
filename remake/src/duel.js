@@ -621,6 +621,8 @@ export class Duel {
       await tween(1600, (k) => { this.lampOn = 1 - k * 0.92; });
     }
     if (!this.active || this.state !== s) return; // saiu durante a animação ou já começou outra partida
+    // venceu O Conselho: em vez da tela de resultado, o final do jogo (ending.js)
+    if (win && this.plan?.boss && !this.training && !this.tut && this.onEnding) { await wait(D(1200)); if (this.active && this.state === s) this.onEnding(); return; }
     const camp = this.plan && !this.plan.free ? { stage: this.plan.stage, total: this.plan.total, advanced: !!out?.advanced, finished: !!out?.finished } : null;
     this.ui.gameOver({
       win, draw, me: this.names[ME], rival: name, caixa: [s.players[ME].caixa, s.players[OP].caixa], turns: e.reason === 'turn_limit' ? s.turn - 1 : s.turn, limit: e.reason === 'turn_limit',

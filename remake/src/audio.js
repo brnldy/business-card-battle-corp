@@ -79,6 +79,7 @@ const FILE_SFX = {
   type: { file: 'TYPE_SOUND.mp3', gain: 2.2 },        // -33 dB
   win: { file: 'YOU_WIN.m4a', gain: 0.44 },           // -8,9 dB
   lose: { file: 'YOU_LOSE.m4a', gain: 0.5 },          // -10 dB
+  monsterEat: { file: 'MONSTER_EAT.mp3', gain: 0.9 },  // final do jogo: o investidor monstro come (arquivo do autor, 15/12/2026)
 };
 const fileBufs = new Map();
 function loadFileSfx() {
@@ -115,21 +116,28 @@ export function applyVolumes() {
   const s = settings.get(), m = s.muted ? 0 : 1;
   master.gain.setTargetAtTime(m, now(), 0.05);
   sfxBus.gain.setTargetAtTime(s.sfx * 0.9, now(), 0.05);
-  ambBus.gain.setTargetAtTime(s.music * 0.55 + 0.1 * s.sfx, now(), 0.3);
+  ambBus.gain.setTargetAtTime(mode === 'ending' || mode === 'silence' ? 0 : s.music * 0.55 + 0.1 * s.sfx, now(), 0.3); // no final, só a ambiência do autor
   syncOriginal();
 }
 function syncOriginal() {
   const s = settings.get();
   const want = started && !s.muted && s.music > 0;
-  if (!want) { if (origEl) origEl.pause(); return; }
+  if (!want || mode === 'silence') { if (origEl) origEl.pause(); return; } // 'silence': o final do jogo
   // chefe final: enquanto o autor não manda uma trilha própria, a do duelo toca mais lenta e grave (sem corrigir o tom)
-  const src = asset(mode === 'duel' || mode === 'boss' ? 'music/BASE_SOUNDTRACK.mp3' : 'music/MENU_BG.m4a');
+  const src = asset(mode === 'ending' ? 'music/ENDING_AMBIENCE.mp3' : mode === 'duel' || mode === 'boss' ? 'music/BASE_SOUNDTRACK.mp3' : 'music/MENU_BG.m4a'); // ending: ambiência do final (arquivo do autor)
   if (!origEl) { origEl = new Audio(); origEl.loop = true; }
   if (origEl.dataset.k !== mode) { if (origEl.dataset.src !== src) { origEl.src = src; origEl.dataset.src = src; } origEl.dataset.k = mode; origEl.preservesPitch = false; origEl.playbackRate = mode === 'boss' ? 0.8 : 1; }
-  origEl.volume = Math.min(1, s.music * (mode === 'duel' || mode === 'boss' ? 0.25 : 0.35));
+  origEl.volume = Math.min(1, s.music * (mode === 'ending' ? 0.5 : mode === 'duel' || mode === 'boss' ? 0.25 : 0.35));
   origEl.play().catch(() => {});
 }
-export function setMusicMode(m) { mode = m; if (ctx) syncOriginal(); }
+export function setMusicMode(m) { mode = m; if (ctx) { syncOriginal(); applyVolumes(); } }
+/** abaixa a trilha devagar (ms) e só então troca de modo (o final usa para a ambiência sumir nos créditos) */
+export function fadeMusicTo(m, ms = 2500) {
+  if (!origEl || origEl.paused) return setMusicMode(m);
+  const v0 = origEl.volume, t0 = performance.now();
+  const step = () => { const k = Math.min(1, (performance.now() - t0) / ms); if (mode !== 'ending') return; origEl.volume = v0 * (1 - k); if (k < 1) requestAnimationFrame(step); else setMusicMode(m); };
+  step();
+}
 
 // ───────── blocos de síntese ─────────
 function env(g, t, a, peak, d, sustain = 0.0001) {
@@ -340,6 +348,21 @@ export function sfx(name, delay = 0) {
     try { if (!playFile(name)) fn(); } catch (e) { /* áudio nunca deve quebrar o jogo */ }
   };
   delay > 0 ? setTimeout(run, delay) : run();
+}
+
+/** um arquivo gravado, tocado uma vez (o final usa para o som do monstro); devolve false se não carregou */
+export function playOnce(name) { if (!ctx || !started || settings.get().muted) return false; try { return playFile(name); } catch { return false; } }
+/** tecla da caixa de diálogo do final: o mesmo som de digitar, baixinho e com a altura variando (monstro: mais grave) */
+export function typeTick(low = false) {
+  if (!ctx || !started || settings.get().muted) return;
+  const spec = FILE_SFX.type, buf = fileBufs.get(spec.file), t = now();
+  try {
+    if (!buf) { tone({ f: low ? 140 : 1400 + Math.random() * 300, type: 'square', a: 0.001, d: 0.03, vol: 0.03 }); return; }
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buf; src.playbackRate.value = (low ? 0.62 : 0.92) + Math.random() * 0.2;
+    g.gain.setValueAtTime(spec.gain * (low ? 0.55 : 0.38), t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    src.connect(g).connect(sfxBus); src.start(t, 0, 0.13);
+  } catch { /* áudio nunca quebra o jogo */ }
 }
 
 // ───────── moscas da Carniça: zumbido contínuo enquanto ela está na mesa ─────────

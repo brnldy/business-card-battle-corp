@@ -24,6 +24,8 @@ const fonts = [
   ['Helvena', 400, 'normal', 'Helvena-400-normal.ttf'],
   // Títulos da interface (teste da Sprint 6). SIL OFL. O 5º item aumenta a fonte, que é pequena por desenho.
   ['VT323', 400, 'normal', 'VT323-400-normal.ttf', '112%'],
+  // Fala do investidor monstro no final (15/12/2026): arquivo do autor.
+  ['Ancient Runes', 400, 'normal', 'AncientRunes-400-normal.ttf'],
   // Fonte da interface (Sprint 4). Comercial (Colophon Foundry): os arquivos ficam fora do Git até a licença ser confirmada.
   // Sem eles, o build segue e a interface cai na Helvena (ver --f-ui em src/tokens.css).
   ['Basis Grotesque Pro', 400, 'normal', 'BasisGrotesquePro-400-normal.otf'], ['Basis Grotesque Pro', 500, 'normal', 'BasisGrotesquePro-500-normal.otf'],

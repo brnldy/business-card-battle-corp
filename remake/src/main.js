@@ -5,6 +5,7 @@ import { Gfx, Particles, timeUniform, updateTweens } from './gfx.js';
 import { buildScene } from './scene.js';
 import { buildStreet } from './street.js';
 import { buildLobby } from './lobby.js';
+import { buildEnding, creditStats } from './ending.js';
 import { LobbyUI } from './lobbyui.js';
 import { save, today } from './save.js';
 import { applyMatch, activeDeck } from '../../src/meta/meta.ts';
@@ -31,7 +32,7 @@ document.body.classList.add('theme-buckshot');
 
 const ui = new UI(document.getElementById('ui'));
 const canvas = document.getElementById('gl');
-let gfx, R, street, lobby, lobbyUi, particles, duel, mode = 'boot', lastOutcome = null;
+let gfx, R, street, lobby, lobbyUi, particles, duel, ending, mode = 'boot', lastOutcome = null;
 const camPos = new THREE.Vector3(0, 2.2, 7), camLook = new THREE.Vector3(0, 1.4, -3);
 
 async function boot() {
@@ -47,12 +48,15 @@ async function boot() {
   lobby = buildLobby(); window.__LOBBY__ = lobby; lobby.renderer = gfx.renderer;     // o lobby: a recepção por dentro, com as áreas clicáveis
   lobby.scene.environment = R.scene.environment; lobby.scene.environmentIntensity = 0.12;
   particles = new Particles(R.scene);
+  ending = buildEnding(); window.__ENDING__ = ending; // o final do jogo (depois de vencer O Conselho)
+  ending.scene.environment = R.scene.environment; ending.scene.environmentIntensity = 0.05;
   duel = new Duel({ gfx, R, particles, ui });
   lobbyUi = new LobbyUI({ ui, lobby, canvas, actions: { duel: (training) => walkToDuel(training), exit: () => fade(() => toMenu()) } });
   window.__LOBBYUI__ = lobbyUi;
   // fim de partida: o lobby paga a recompensa, grava histórico, avança metas e confere conquistas
   duel.onMatchEnd = (m) => { const out = applyMatch(save.get(), m, Date.now(), today(), RIVALS); if (out.save !== save.get()) save.set(out.save); if (!m.training) lastOutcome = lastOutcome ? { ...out, finished: out.finished || lastOutcome.finished, unlocked: [...lastOutcome.unlocked, ...out.unlocked], missionsDone: [...lastOutcome.missionsDone, ...out.missionsDone] } : out; return out; };
   duel.rematch = () => startDuel(duel.tut ? 'tutorial' : duel.training);
+  duel.onEnding = () => toEnding();
   ui.boot(1);
   onResize();
   window.addEventListener('resize', onResize);
@@ -78,6 +82,7 @@ async function boot() {
       lobby: () => fade(toLobby),
       duel: () => devDuel(false),
       training: () => devDuel(true),
+      ending: () => toEnding(),
     },
   });
   // abertura do menu: qualquer clique ou tecla pula a animação e mostra tudo no lugar (e não vale como escolha)
@@ -87,7 +92,7 @@ async function boot() {
   const unlock = () => { unlockAudio(); document.getElementById('unlock').classList.add('hidden'); };
   window.addEventListener('pointerdown', unlock); window.addEventListener('keydown', unlock);
   initAudio(); applyVolumes();
-  setTimeout(() => { ui.bootDone(); toMenu(true); document.getElementById('unlock').classList.remove('hidden'); const q = new URLSearchParams(location.search); testShortcuts(q); if (q.has('duel')) { settings.set({ seenHelp: true }); startDuel(); } else if (q.has('tutorial')) startDuel('tutorial'); else if (q.has('lobby')) toLobby(); }, 250);
+  setTimeout(() => { ui.bootDone(); toMenu(true); document.getElementById('unlock').classList.remove('hidden'); const q = new URLSearchParams(location.search); testShortcuts(q); if (q.has('duel')) { settings.set({ seenHelp: true }); startDuel(); } else if (q.has('tutorial')) startDuel('tutorial'); else if (q.has('final')) toEnding(true); else if (q.has('lobby')) toLobby(); }, 250);
   requestAnimationFrame(loop);
   // ganchos de depuração/teste
   window.__DUEL__ = duel; duel.aiChoose = aiChoose; window.__SAVE__ = save;
@@ -133,6 +138,28 @@ function toLobby() {
   lobby.enter(); lobbyUi.show(true);
   lobbyUi.afterMatch(lastOutcome); lastOutcome = null;
 }
+/**
+ * O final (ending.js): a sala do duelo escurece devagar e a cena da porta vermelha começa. No fim (ou PULAR/ESC),
+ * volta para o começo do jogo, com a abertura da rua.
+ */
+let endFadeOut = 0;
+function toEnding(now = false) {
+  const go = () => {
+    mode = 'ending'; duel.stop(); lobbyUi?.show(false); ui.mainMenu(false); resetPost();
+    document.getElementById('unlock').classList.add('hidden');
+    endFadeOut = 0;
+    ending.start({ company: save.company() || 'SUA EMPRESA', stats: creditStats(save.get()), onExit: () => {
+      endFadeOut = 0; const t0 = performance.now();
+      const step = () => { endFadeOut = Math.min(1, (performance.now() - t0) / 900); if (endFadeOut < 1) requestAnimationFrame(step); else { endFadeOut = 0; toMenu(true); } };
+      step();
+    } });
+  };
+  if (now) return go();
+  // a tela entra em fade out (a sala do duelo some no escuro) e só então a porta aparece
+  const t0 = performance.now();
+  const step = () => { const k = Math.min(1, (performance.now() - t0) / 1800); gfx.u.uFade.value = k; duel.lampOn = 1 - k; if (k < 1) requestAnimationFrame(step); else setTimeout(go, 500); };
+  step();
+}
 function toMenu(first) {
   mode = 'menu'; duel.stop(); setMusicMode('menu'); lobbyUi?.show(false); ui.mainMenu(true);
   gfx.u.uFade.value = 0; duel.lampOn = 1; R.opp.face.uDead.value = 0; R.opp.face.uOn.value = 1;
@@ -171,7 +198,7 @@ function startDuel(training = false, { entry: walkIn = false } = {}) {
 function onResize() {
   if (!gfx) return;
   gfx.resize();
-  R.camera.aspect = gfx.w / gfx.h; R.camera.updateProjectionMatrix(); street.resize(gfx.w / gfx.h); lobby.resize(gfx.w / gfx.h);
+  R.camera.aspect = gfx.w / gfx.h; R.camera.updateProjectionMatrix(); street.resize(gfx.w / gfx.h); lobby.resize(gfx.w / gfx.h); ending.resize(gfx.w / gfx.h);
   particles.mat.uniforms.uScale.value = gfx.pointScale; R.dust.material.uniforms.uScale.value = gfx.pointScale; lobby.dust.material.uniforms.uScale.value = gfx.pointScale;
 }
 
@@ -195,6 +222,8 @@ function loop(nowMs) {
     u.uFade.value = lobby.fade; u.uAberr.value = gfx.base.aberr + lobby.walkFx.aberr; u.uWobble.value = T.post.wobble + lobby.walkFx.wobble; // caminhada até o duelo: o sonho
     gfx.render(lobby.scene, lobby.camera); lobbyUi.frame(); return;
   }
+  // o final do jogo: cena própria, mesmo filtro de imagem
+  if (mode === 'ending') { ending.update(dt, t); gfx.u.uFade.value = Math.max(ending.fade, endFadeOut); gfx.render(ending.scene, ending.camera); return; }
   // menu: a rua com o prédio e a fila (cena própria, mesmo filtro de imagem)
   if (mode !== 'duel') {
     // a rua do menu: estilo da arte de referência (paleta e contorno), tom sépia e os efeitos do estalo do letreiro na abertura
